@@ -157,6 +157,23 @@ function estimateTravelMinutes(from, to) {
   return Math.max(10, Math.min(90, Math.round(8 + miles * 6)));
 }
 
+// Beyond the city estimate's range, the first stop of a day is a drive from the trip's base, not a walk.
+const DRIVE_FROM_CENTER_MILES = 15;
+// Matches the shortlist's 40-mile top-up radius: farther than this is a day trip, and the plan should say so.
+const DAY_TRIP_MILES = 40;
+
+function milesFromCenter(activity, enriched, center) {
+  return distanceMiles(coordinatesFrom(center), coordinatesForActivity(activity, enriched));
+}
+
+// Highway estimate with a 15-minute buffer for parking and getting out of town. Not capped, so a
+// two-hour drive reads as two hours.
+function travelFromCenterMinutes(activity, enriched, center) {
+  const miles = milesFromCenter(activity, enriched, center);
+  if (!Number.isFinite(miles) || miles <= DRIVE_FROM_CENTER_MILES) return 0;
+  return Math.round(15 + miles * 1.3);
+}
+
 function enrichedForActivity(activity, enrichedMap) {
   const name = activity?.name || activity?.title || "";
   return enrichedMap[name] || enrichedMap[activity?.id] || null;
@@ -501,7 +518,16 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
 
     const travelFromPreviousMinutes = previousTravelActivity
       ? estimateTravelMinutes(previousTravelActivity, { activity, enriched })
-      : 0;
+      : travelFromCenterMinutes(activity, enriched, options.center);
+
+    const centerMiles = milesFromCenter(activity, enriched, options.center);
+    if (Number.isFinite(centerMiles) && centerMiles > DAY_TRIP_MILES) {
+      warnings.push({
+        activity: name,
+        type: "day_trip",
+        message: `${name} is about ${Math.round(centerMiles)} miles from the trip's base, so it is a day trip with about ${Math.round(travelFromCenterMinutes(activity, enriched, options.center) / 60 * 2) / 2} hours of driving each way.`,
+      });
+    }
 
     // Determine start time
     let startTime = currentTime + travelFromPreviousMinutes;
@@ -599,7 +625,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
 
     const travelFromPreviousMinutes = previousTravelActivity
       ? estimateTravelMinutes(previousTravelActivity, { activity: duplicate.activity, enriched: duplicate.enriched })
-      : 0;
+      : travelFromCenterMinutes(duplicate.activity, duplicate.enriched, options.center);
     let startTime = currentTime + travelFromPreviousMinutes;
     if (duplicate.hours?.open && duplicate.hours.open > startTime) {
       startTime = duplicate.hours.open;

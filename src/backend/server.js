@@ -842,7 +842,7 @@ export function createApp(deps = {}) {
       // Schedule itinerary using time-slot heuristics only (no Places data needed).
       let scheduledItinerary = null;
       try {
-        scheduledItinerary = scheduleItinerary(tripPlan, {}, startDate, { hasChildren: children.length > 0 });
+        scheduledItinerary = scheduleItinerary(tripPlan, {}, startDate, { hasChildren: children.length > 0, center: coords });
       } catch (scheduleErr) {
         log.warn("trip-plan:schedule-failed", { reqId: req.reqId, ...errorFields(scheduleErr) });
       }
@@ -2005,7 +2005,7 @@ export function createApp(deps = {}) {
             let scheduled = null;
             try {
               const chunkStartDate = chunks[meta.chunk - 1]?.startDate || startDate;
-              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0 });
+              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0, center: coords });
             } catch (scheduleErr) {
               log.warn("stream:schedule-failed", { reqId, chunk: meta.chunk, ...errorFields(scheduleErr) });
             }

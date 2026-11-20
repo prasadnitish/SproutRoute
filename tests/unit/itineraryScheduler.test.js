@@ -301,3 +301,40 @@ test('dinner never overlaps a late activity',()=>{
  const minutes=s=>{const [,h,m,period]=s.match(/(\d+):(\d+) (AM|PM)/);return (+h%12)*60+(period==='PM'?720:0)+ +m};
  for(let i=1;i<cards.length;i++)assert.ok(minutes(cards[i].scheduledStart)>=minutes(cards[i-1].scheduledEnd),`${cards[i].name} overlaps prior stop`);
 });
+
+// A Myrtle Beach toddler trip put Charleston, about 85 miles away, first on a day at 9:00 AM with 0 minutes
+// of travel, because the first stop of a day never counted the drive from the trip's base.
+const MYRTLE_BEACH_CENTER = { lat: 33.6891, lon: -78.8867 };
+
+test("scheduleItinerary counts the drive from the trip center to a far first stop and flags it as a day trip", () => {
+  const charleston = { ...makeActivity("act-1", "Charleston", "4 hours"), lat: 32.7833, lon: -79.9319 };
+  const tripPlan = {
+    suggestedActivities: [charleston],
+    dailyItinerary: [{ day: "Day 1", activities: ["act-1"], meals: {}, notes: "" }],
+  };
+
+  const scheduled = scheduleItinerary(tripPlan, {}, "2027-03-15", { center: MYRTLE_BEACH_CENTER });
+  const stop = scheduled[0].scheduled.find((item) => item.name === "Charleston");
+
+  assert.ok(stop.travelFromPreviousMinutes >= 110, `expected about 2 hours of driving, got ${stop.travelFromPreviousMinutes}`);
+  assert.notEqual(stop.scheduledStart, "9:00 AM");
+  const warning = scheduled[0].warnings.find((w) => w.type === "day_trip");
+  assert.ok(warning, "a stop far from the trip center should carry a day_trip warning");
+  assert.match(warning.message, /Charleston/);
+  assert.match(warning.message, /miles/);
+});
+
+test("scheduleItinerary keeps a nearby first stop at the start of the day when the center is known", () => {
+  const aquarium = { ...makeActivity("act-1", "Ripley's Aquarium", "2 hours"), lat: 33.7151, lon: -78.8784 };
+  const tripPlan = {
+    suggestedActivities: [aquarium],
+    dailyItinerary: [{ day: "Day 1", activities: ["act-1"], meals: {}, notes: "" }],
+  };
+
+  const scheduled = scheduleItinerary(tripPlan, {}, "2027-03-15", { center: MYRTLE_BEACH_CENTER });
+  const stop = scheduled[0].scheduled.find((item) => item.name === "Ripley's Aquarium");
+
+  assert.equal(stop.scheduledStart, "9:00 AM");
+  assert.equal(stop.travelFromPreviousMinutes, 0);
+  assert.equal(scheduled[0].warnings.some((w) => w.type === "day_trip"), false);
+});
