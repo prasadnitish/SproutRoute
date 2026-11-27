@@ -1,0 +1,5 @@
+# All crawlers, including AI crawlers, may read the public pages.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /ops/
