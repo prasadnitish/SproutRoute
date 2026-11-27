@@ -1,0 +1,138 @@
+// Cloudflare Turnstile: before the first AI request, prove a person is here and get a short pass cookie from the
+// server (services/humanCheck.js there). Most visitors never see anything; Cloudflare shows a checkbox only when it is
+// unsure. Nothing here throws: without a pass the request still goes out, and the server decides what to do with it.
+
+const METERED = /^\/api\/(trip-plan|safety\/travel-tips|v1\/trip\/(plan|bundle|stream|replan|packing|parse-input)|v1\/places\/enrich)$/;
+const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+const RETRY_AFTER_FAILURE_MS = 60_000;
+const RECHECK_CONFIG_MS = 10 * 60_000;
+const RENEW_BEFORE_EXPIRY_MS = 60_000;
+const SOLVE_TIMEOUT_MS = 120_000;
+
+/** True for the AI routes the server meters, the only ones that need a pass. */
+export function isMeteredPath(pathname) {
+  return METERED.test(pathname);
+}
+
+export function isMeteredUrl(url) {
+  try {
+    return isMeteredPath(new URL(url, window.location.origin).pathname);
+  } catch {
+    return false;
+  }
+}
+
+export function createHumanPassClient({ base = "", fetchFn, solve, now = Date.now }) {
+  let validUntil = 0;
+  let config = null;
+  let pending = null;
+
+  async function obtain() {
+    try {
+      if (!config) {
+        const res = await fetchFn(`${base}/api/v1/human/config`, { credentials: "include" });
+        if (!res.ok) throw new Error(`config ${res.status}`);
+        config = await res.json();
+      }
+      if (!config.enabled) {
+        // Off on the server: ask again later in case it is turned on.
+        config = null;
+        validUntil = now() + RECHECK_CONFIG_MS;
+        return;
+      }
+      const token = await solve(config.siteKey);
+      const res = await fetchFn(`${base}/api/v1/human/verify`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      if (!res.ok) throw new Error(`verify ${res.status}`);
+      const body = await res.json();
+      validUntil = Date.parse(body.expiresAt) - RENEW_BEFORE_EXPIRY_MS;
+    } catch {
+      validUntil = now() + RETRY_AFTER_FAILURE_MS;
+    }
+  }
+
+  return {
+    ensure() {
+      if (now() < validUntil) return Promise.resolve();
+      if (!pending) pending = obtain().finally(() => { pending = null; });
+      return pending;
+    },
+    clear() {
+      validUntil = 0;
+    },
+  };
+}
+
+let scriptPromise = null;
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve();
+  if (!scriptPromise) {
+    scriptPromise = new Promise((resolve, reject) => {
+      // No integrity attribute: Cloudflare updates api.js in place and says not to pin or proxy it. The CSP limits
+      // scripts and frames to challenges.cloudflare.com instead.
+      const script = document.createElement("script");
+      script.src = SCRIPT_URL;
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        scriptPromise = null;
+        script.remove();
+        reject(new Error("turnstile-script"));
+      };
+      document.head.append(script);
+    });
+  }
+  return scriptPromise;
+}
+
+async function solveInPage(siteKey) {
+  await loadTurnstile();
+  return new Promise((resolve, reject) => {
+    // Fixed to the bottom of the screen and empty unless Cloudflare needs a click, so the page never moves.
+    const host = document.createElement("div");
+    host.setAttribute("role", "region");
+    host.setAttribute("aria-label", "Security check");
+    Object.assign(host.style, { position: "fixed", left: "50%", bottom: "24px", transform: "translateX(-50%)", zIndex: "60" });
+    document.body.append(host);
+
+    let widgetId;
+    let finished = false;
+    const finish = (settle, value) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      try { window.turnstile.remove(widgetId); } catch { /* already gone */ }
+      host.remove();
+      settle(value);
+    };
+    const timer = setTimeout(() => finish(reject, new Error("turnstile-timeout")), SOLVE_TIMEOUT_MS);
+    widgetId = window.turnstile.render(host, {
+      sitekey: siteKey,
+      action: "plan",
+      appearance: "interaction-only",
+      callback: (token) => finish(resolve, token),
+      "error-callback": () => finish(reject, new Error("turnstile-error")),
+      "expired-callback": () => finish(reject, new Error("turnstile-expired")),
+    });
+  });
+}
+
+// One client per API base: "" in production, the backend's port in development.
+const clients = new Map();
+function clientFor(base) {
+  if (!clients.has(base)) clients.set(base, createHumanPassClient({ base, fetchFn: (...args) => window.fetch(...args), solve: solveInPage }));
+  return clients.get(base);
+}
+
+/** Get a pass if the server wants one and this tab has none. Resolves either way. */
+export function ensureHumanPass(base = "") {
+  return typeof window === "undefined" ? Promise.resolve() : clientFor(base).ensure();
+}
+
+export function clearHumanPass(base = "") {
+  if (typeof window !== "undefined") clientFor(base).clear();
+}
