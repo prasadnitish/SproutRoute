@@ -23,9 +23,37 @@
     <meta name="twitter:description" content="Day-by-day family trip plans with weather and a packing list, made in SproutRoute." />
     <meta name="twitter:image" content="https://www.sproutroute.app/og-image.png" />
     <title>SproutRoute — AI Family Trip Planner</title>
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="SproutRoute summary for AI agents" />
+    <!-- The summary in #root is for readers that do not run JavaScript. Browsers that do hide it; React replaces it. -->
+    <script>document.documentElement.classList.add("js")</script>
+    <style>.js #root > .static-summary { display: none; }</style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="static-summary">
+        <h1>SproutRoute: plan a family trip in one prompt</h1>
+        <p>SproutRoute is an AI trip planner for parents. Describe the trip in plain English, such as "a beach weekend in Florida with a 3-year-old", and it builds a day-by-day plan for your family. It is free to use on the web and is also an iPhone app.</p>
+        <h2>What a plan includes</h2>
+        <ul>
+          <li>A day-by-day itinerary with real places, opening hours, ratings and a route map for each day.</li>
+          <li>Weather forecasts for your travel dates.</li>
+          <li>A packing list based on the destination, the length of the trip and your children's ages, with items you can check off.</li>
+          <li>Car seat rules for the destination, for US states, Canada, the UK, Australia and the EU.</li>
+          <li>Travel safety: US State Department advisory levels and neighborhood safety information.</li>
+          <li>Pet travel guidance when a pet comes along.</li>
+          <li>Trip types including city breaks, beach trips, theme parks, camping, cruises and international travel.</li>
+          <li>A link to share the plan with family, who can open it in any browser without the app, and calendar export.</li>
+        </ul>
+        <h2>How it works</h2>
+        <ol>
+          <li>Describe your trip, or start from an example.</li>
+          <li>Review the suggested destination and activities, pick dates and add your children's ages.</li>
+          <li>Get the plan: itinerary, weather, packing list and safety information together.</li>
+        </ol>
+        <p>SproutRoute is a planning assistant. Check safety and legal requirements, such as car seat laws and entry rules, with official sources before you travel.</p>
+        <p><a href="https://apps.apple.com/app/id6759532704">SproutRoute on the App Store</a> · <a href="/support.html">Support</a> · <a href="/safety-disclosures.html">Safety and AI disclosures</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

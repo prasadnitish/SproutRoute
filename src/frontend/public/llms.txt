@@ -1,0 +1,26 @@
+# SproutRoute
+
+> SproutRoute is an AI trip planner for parents. You describe a trip in plain English and it builds a day-by-day family plan with weather, a packing list for your children's ages, car seat rules and travel safety information. It is free on the web at https://www.sproutroute.app/ and is also an iPhone app.
+
+What a plan includes:
+
+- A day-by-day itinerary with real places, opening hours, ratings and a route map for each day
+- Weather forecasts for the travel dates
+- A packing list based on the destination, trip length and children's ages
+- Car seat rules for US states, Canada, the UK, Australia and the EU
+- US State Department travel advisory levels and neighborhood safety information
+- Pet travel guidance when a pet comes along
+- City breaks, beach trips, theme parks, camping, cruises and international trips
+- A share link family can open in any browser, and calendar export
+
+SproutRoute is a planning assistant, not a legal or safety authority. Safety and legal guidance should be checked with official sources before travel.
+
+## Pages
+
+- [Planner](https://www.sproutroute.app/): the web app; it runs in the browser with JavaScript
+- [Support](https://www.sproutroute.app/support.html): contact and fixes for common problems
+- [Safety and AI disclosures](https://www.sproutroute.app/safety-disclosures.html): what the AI does and what to verify
+- [Privacy policy](https://www.sproutroute.app/privacy.html)
+- [Privacy choices and data deletion](https://www.sproutroute.app/privacy-choices.html)
+- [Terms of service](https://www.sproutroute.app/terms.html)
+- [iPhone app](https://apps.apple.com/app/id6759532704)

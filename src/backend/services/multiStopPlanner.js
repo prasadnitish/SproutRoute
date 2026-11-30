@@ -183,6 +183,7 @@ export async function planRouteStops({
             hasChildren: (baseTrip?.children || []).length > 0,
             routePlan,
             routeStop: enrichedStop,
+            center: enrichedStop,
           });
         } catch (scheduleErr) {
           log.warn("multi-stop:schedule-failed", { chunk: meta?.chunk, ...errorFields(scheduleErr) });
@@ -209,6 +210,7 @@ export async function planRouteStops({
           hasChildren: (baseTrip?.children || []).length > 0,
           routePlan,
           routeStop: enrichedStop,
+          center: enrichedStop,
         }),
       );
     } catch {
