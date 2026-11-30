@@ -153,3 +153,51 @@ test("users can explicitly choose manual Apple revocation when credentials are u
   });
   assert.deepEqual(calls, [["destination", null, "apple-id"]]);
 });
+
+// Password proof is accepted for deletion only (the App Review demo account).
+const withPassword = (verified, jwt, user = { id: "destination", identities: [{ provider: "email" }] }) =>
+  verified.set(jwt, user);
+test("deletion accepts a fresh password sign-in", async (t) => {
+  const { calls, send, verified } = await setup(t);
+  const jwt = token("destination", "password");
+  withPassword(verified, jwt);
+  assert.equal((await send("", {}, jwt)).status, 200);
+  assert.deepEqual(calls, [["destination", null, null]]);
+});
+test("deletion rejects a stale password sign-in", async (t) => {
+  const { calls, send, verified } = await setup(t);
+  const jwt = token("destination", "password", 301);
+  withPassword(verified, jwt);
+  assert.equal((await send("", {}, jwt)).status, 403);
+  assert.equal(calls.length, 0);
+});
+test("deletion rejects a refreshed password token, an anonymous user and an unknown token", async (t) => {
+  const { calls, send, verified } = await setup(t);
+  const refreshed = token("destination", "password", 400);
+  withPassword(verified, refreshed);
+  const anonymous = token("destination", "password", 0, { is_anonymous: true });
+  withPassword(verified, anonymous, { id: "destination", is_anonymous: true, identities: [] });
+  const connector = token("destination", "password", 0, { client_id: "mcp" });
+  withPassword(verified, connector);
+  for (const jwt of [refreshed, anonymous, connector, token("destination", "password", 0, { sub: "other" })])
+    assert.equal((await send("", {}, jwt)).status, 403);
+  assert.equal((await send("", {}, "not-a-token")).status, 403);
+  assert.equal(calls.length, 0);
+});
+test("merge still rejects password proof on either side", async (t) => {
+  const { calls, send, verified } = await setup(t);
+  const password = token("destination", "password");
+  withPassword(verified, password);
+  const sourcePassword = token("source", "password");
+  withPassword(verified, sourcePassword, { id: "source", identities: [{ provider: "email" }] });
+  assert.equal((await send("/merge", { sourceAccessToken: token("source"), confirm: true }, password)).status, 403);
+  assert.equal((await send("/merge", { sourceAccessToken: sourcePassword, confirm: true })).status, 403);
+  assert.equal(calls.length, 0);
+});
+test("a password sign-in does not skip Apple revocation for an Apple-linked account", async (t) => {
+  const { calls, send, verified } = await setup(t);
+  const jwt = token("destination", "password");
+  withPassword(verified, jwt, { id: "destination", identities: [{ provider: "apple", id: "a", identity_data: { sub: "s" } }] });
+  assert.equal((await send("", {}, jwt)).status, 403);
+  assert.equal(calls.length, 0);
+});

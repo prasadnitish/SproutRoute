@@ -34,7 +34,11 @@ async function finishAccount(source, destination, appleSubject) {
   if (error) throw error;
 }
 
-async function recentUser(token, verify) {
+// Password proof is for deletion only (the App Review demo account), so merge never passes allowPassword.
+async function recentUser(token, verify, { allowPassword = false } = {}) {
+  const methods = allowPassword
+    ? ["oauth", "otp", "magiclink", "password"]
+    : ["oauth", "otp", "magiclink"];
   const denied = new LifecycleError(
     403,
     "Sign in again to verify this account.",
@@ -57,7 +61,7 @@ async function recentUser(token, verify) {
     !Array.isArray(claims.amr) ||
     !claims.amr.some(
       (m) =>
-        ["oauth", "otp", "magiclink"].includes(m?.method) &&
+        methods.includes(m?.method) &&
         Number.isFinite(m.timestamp) &&
         m.timestamp <= now &&
         now - m.timestamp <= 300,
@@ -89,6 +93,7 @@ export function mountAccountLifecycle(
         const current = await recentUser(
           req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1],
           verify,
+          { allowPassword: !isMerge },
         );
         if (current.id !== req.user.id)
           throw new LifecycleError(403, "Verify this account again.");

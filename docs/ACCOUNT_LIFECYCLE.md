@@ -4,7 +4,9 @@ The destination account stays signed in after a merge. Its connected providers s
 
 ## HTTP contract
 
-Both routes require a registered first-party Supabase user access token (Bearer). Each account involved must have authenticated with a code, magic link, or social provider within the past five minutes. Session refresh alone does not renew this proof. Account IDs and Apple subjects are derived from authenticated records. The API does not match email addresses.
+Both routes require a registered first-party Supabase user access token (Bearer). Each account involved must have authenticated with a code, magic link, or social provider within the past five minutes. Session refresh alone does not renew this proof.
+
+Deletion also accepts a password sign-in made within the same five minutes. Merge does not: both of its accounts must still prove themselves with a code, magic link or social provider. Normal accounts have no password. Only the demo account that App Review uses has one, set by the owner in the Supabase dashboard, and the app offers "Confirm with your password" for it. The server applies the same checks to a password proof as to any other: Supabase verifies the token, the five-minute window comes from the token's sign-in time, and refreshed, anonymous and connector tokens are refused. Account IDs and Apple subjects are derived from authenticated records. The API does not match email addresses.
 
 | Method and route | JSON body | Result |
 |---|---|---|
