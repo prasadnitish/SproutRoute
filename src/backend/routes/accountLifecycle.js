@@ -34,11 +34,16 @@ async function finishAccount(source, destination, appleSubject) {
   if (error) throw error;
 }
 
+// PASSWORD_PROOF_EMAILS: comma-separated addresses whose password sign-in counts as proof. Unset or empty: none do.
+const parseEmails = (raw) =>
+  String(raw ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+
 // Password proof is for deletion only (the App Review demo account), so merge never passes allowPassword.
-async function recentUser(token, verify, { allowPassword = false } = {}) {
-  const methods = allowPassword
-    ? ["oauth", "otp", "magiclink", "password"]
-    : ["oauth", "otp", "magiclink"];
+async function recentUser(token, verify, { allowPassword = false, passwordEmails = [] } = {}) {
+  const methods = ["oauth", "otp", "magiclink"];
   const denied = new LifecycleError(
     403,
     "Sign in again to verify this account.",
@@ -47,6 +52,9 @@ async function recentUser(token, verify, { allowPassword = false } = {}) {
   const user = await verify(token);
   if (!user?.id || user.is_anonymous || !Array.isArray(user.identities))
     throw denied;
+  // The email comes from Supabase's verified user record, never from user_metadata.
+  const email = typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+  if (allowPassword && email && passwordEmails.includes(email)) methods.push("password"); // allowlist check
   // Supabase Auth verified this exact token. Refreshing it does not renew the AMR timestamp.
   let claims;
   try {
@@ -78,6 +86,7 @@ export function mountAccountLifecycle(
     verify = verifiedUser,
     revokeApple = revokeAppleAuthorization,
     finish = finishAccount,
+    passwordProofEmails = () => process.env.PASSWORD_PROOF_EMAILS,
   } = {},
 ) {
   function handle(isMerge) {
@@ -93,7 +102,7 @@ export function mountAccountLifecycle(
         const current = await recentUser(
           req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1],
           verify,
-          { allowPassword: !isMerge },
+          { allowPassword: !isMerge, passwordEmails: parseEmails(passwordProofEmails()) },
         );
         if (current.id !== req.user.id)
           throw new LifecycleError(403, "Verify this account again.");

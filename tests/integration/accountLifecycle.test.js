@@ -155,24 +155,26 @@ test("users can explicitly choose manual Apple revocation when credentials are u
 });
 
 // Password proof is accepted for deletion only (the App Review demo account).
-const withPassword = (verified, jwt, user = { id: "destination", identities: [{ provider: "email" }] }) =>
+const demo = "appreview@sproutroute.app";
+const withPassword = (verified, jwt, user = { id: "destination", email: demo, identities: [{ provider: "email" }] }) =>
   verified.set(jwt, user);
+const allow = (value) => ({ passwordProofEmails: () => value });
 test("deletion accepts a fresh password sign-in", async (t) => {
-  const { calls, send, verified } = await setup(t);
+  const { calls, send, verified } = await setup(t, allow(demo));
   const jwt = token("destination", "password");
   withPassword(verified, jwt);
   assert.equal((await send("", {}, jwt)).status, 200);
   assert.deepEqual(calls, [["destination", null, null]]);
 });
 test("deletion rejects a stale password sign-in", async (t) => {
-  const { calls, send, verified } = await setup(t);
+  const { calls, send, verified } = await setup(t, allow(demo));
   const jwt = token("destination", "password", 301);
   withPassword(verified, jwt);
   assert.equal((await send("", {}, jwt)).status, 403);
   assert.equal(calls.length, 0);
 });
 test("deletion rejects a refreshed password token, an anonymous user and an unknown token", async (t) => {
-  const { calls, send, verified } = await setup(t);
+  const { calls, send, verified } = await setup(t, allow(demo));
   const refreshed = token("destination", "password", 400);
   withPassword(verified, refreshed);
   const anonymous = token("destination", "password", 0, { is_anonymous: true });
@@ -185,7 +187,7 @@ test("deletion rejects a refreshed password token, an anonymous user and an unkn
   assert.equal(calls.length, 0);
 });
 test("merge still rejects password proof on either side", async (t) => {
-  const { calls, send, verified } = await setup(t);
+  const { calls, send, verified } = await setup(t, allow(demo));
   const password = token("destination", "password");
   withPassword(verified, password);
   const sourcePassword = token("source", "password");
@@ -195,9 +197,45 @@ test("merge still rejects password proof on either side", async (t) => {
   assert.equal(calls.length, 0);
 });
 test("a password sign-in does not skip Apple revocation for an Apple-linked account", async (t) => {
-  const { calls, send, verified } = await setup(t);
+  const { calls, send, verified } = await setup(t, allow(demo));
   const jwt = token("destination", "password");
   withPassword(verified, jwt, { id: "destination", identities: [{ provider: "apple", id: "a", identity_data: { sub: "s" } }] });
   assert.equal((await send("", {}, jwt)).status, 403);
   assert.equal(calls.length, 0);
+});
+
+test("password proof needs an allowlisted email, and an unset or empty list refuses everyone", async (t) => {
+  const jwt = token("destination", "password");
+  for (const list of [undefined, "", " , ", "someone@else.org"]) {
+    const { calls, send, verified } = await setup(t, allow(list));
+    withPassword(verified, jwt);
+    assert.equal((await send("", {}, jwt)).status, 403, String(list));
+    assert.equal(calls.length, 0);
+  }
+});
+test("the allowlist ignores case and spaces, and matches the whole address", async (t) => {
+  const jwt = token("destination", "password");
+  const { calls, send, verified } = await setup(t, allow("  other@x.org , AppReview@SproutRoute.app "));
+  withPassword(verified, jwt, { id: "destination", email: " APPREVIEW@sproutroute.app", identities: [{ provider: "email" }] });
+  assert.equal((await send("", {}, jwt)).status, 200);
+  assert.equal(calls.length, 1);
+  withPassword(verified, jwt, { id: "destination", email: "xappreview@sproutroute.app", identities: [{ provider: "email" }] });
+  assert.equal((await send("", {}, jwt)).status, 403);
+});
+test("password proof is refused when the verified user has no email, even if user_metadata claims one", async (t) => {
+  const jwt = token("destination", "password", 0, { email: demo, user_metadata: { email: demo } });
+  const { calls, send, verified } = await setup(t, allow(demo));
+  withPassword(verified, jwt, { id: "destination", user_metadata: { email: demo }, identities: [{ provider: "email" }] });
+  assert.equal((await send("", {}, jwt)).status, 403);
+  assert.equal(calls.length, 0);
+});
+test("code, link and social proof do not depend on the allowlist", async (t) => {
+  for (const list of [undefined, demo]) {
+    const { send, verified } = await setup(t, allow(list));
+    for (const method of ["otp", "oauth", "magiclink"]) {
+      const jwt = token("destination", method);
+      withPassword(verified, jwt, { id: "destination", email: "parent@example.org", identities: [{ provider: "email" }] });
+      assert.equal((await send("", {}, jwt)).status, 200, method);
+    }
+  }
 });
