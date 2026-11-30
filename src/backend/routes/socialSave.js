@@ -66,7 +66,8 @@ export function mountSocialSave(
 ) {
   const root = "/api/v1/social-save";
   const allowances = createSocialBilling(billing);
-  if (allowances.enabled) mountRevenueCat(app, billing, limiter);
+  // Only the sandbox plans verify purchases; the production free tier has no provider routes.
+  if (allowances.mode === "full") mountRevenueCat(app, billing, limiter);
   const authorizeConnector = mountLibraryOAuth(app, oauthConfig, oauthKey);
   const table = (req, name) => {
     const client = req.libraryConnector
@@ -138,7 +139,7 @@ export function mountSocialSave(
   app.post(
     root + "/extract",
     aiLimiter,
-    meter("parse"),
+    meter("extract"),
     privateRoute(req => allowances.extract(req.user.id, req.body, req.body?.requestId, extract)),
   );
   mountAccountLifecycle(app, root + "/account", accountLifecycle);
@@ -189,7 +190,7 @@ export function mountSocialSave(
       }),
     );
   }
-  const chargeExtraction = meter("parse");
+  const chargeExtraction = meter("extract");
   app.post(
     root + "/mcp",
     (req, res, next) => {

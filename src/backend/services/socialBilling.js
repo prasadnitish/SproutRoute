@@ -35,22 +35,60 @@ export function sandboxBillingEnabled(env = process.env) {
   return env.V3_SOCIAL_BILLING_ENABLED === "true" && (staging || local);
 }
 
+/**
+ * How AI extraction is metered:
+ *   off  - extraction answers 503 EXTRACTION_UNAVAILABLE and billing routes are hidden.
+ *   full - staging and local sandbox: Free and Premium plans with RevenueCat.
+ *   free - production free tier: every account gets the free monthly allowance, no purchases.
+ * `full` never applies in production. `free` needs V3_FREE_EXTRACTIONS_PRODUCTION=true and a
+ * deployed (non-staging) environment, so the flag does nothing on staging or a laptop.
+ */
+export function billingMode(env = process.env) {
+  if (sandboxBillingEnabled(env)) return "full";
+  const deployed =
+    env.NODE_ENV === "production" ||
+    Boolean(env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT_ID);
+  const staging = env.RAILWAY_ENVIRONMENT_NAME === "staging";
+  return env.V3_FREE_EXTRACTIONS_PRODUCTION === "true" && deployed && !staging
+    ? "free"
+    : "off";
+}
+
 export function createSocialBilling(options = {}) {
-  const enabled = options.enabled ?? sandboxBillingEnabled();
+  const env = options.env ?? process.env;
+  const mode =
+    options.mode ??
+    (options.enabled === undefined
+      ? billingMode(env)
+      : options.enabled
+        ? "full"
+        : "off");
+  const enabled = mode !== "off";
+  const free = mode === "free";
   const preview =
     options.preview ??
     (process.env.NODE_ENV !== "production" &&
       !process.env.RAILWAY_ENVIRONMENT_ID &&
       process.env.V3_LOCAL_EXTRACTION_PREVIEW === "true");
+  const freeLimit = limit(env.V3_FREE_EXTRACTIONS, 3);
+  // The free tier has one allowance, so a stored premium entitlement cannot raise it.
   const limits = {
-    free_limit: limit(process.env.V3_FREE_EXTRACTIONS, 3),
-    premium_limit: limit(process.env.V3_PREMIUM_EXTRACTIONS, 30),
+    free_limit: freeLimit,
+    premium_limit: free ? freeLimit : limit(env.V3_PREMIUM_EXTRACTIONS, 30),
   };
   const rpc = options.rpc ?? adminRpc;
   return {
+    mode,
     enabled,
-    sync: options.sync ?? syncRevenueCat,
-    status: (userId) => rpc("billing_status", { owner_id: userId, ...limits }),
+    purchasable: mode === "full",
+    // Free mode never contacts RevenueCat, even if a sync function is supplied.
+    sync: free ? async () => {} : (options.sync ?? syncRevenueCat),
+    async status(userId) {
+      const usage = await rpc("billing_status", { owner_id: userId, ...limits });
+      return free
+        ? { ...usage, plan: "free", freeLimit, premiumLimit: freeLimit, limit: freeLimit, purchasable: false }
+        : { ...usage, purchasable: true };
+    },
     async extract(userId, raw, requestId, run) {
       const input = z.object(importFields).parse(raw);
       if (stagingModelsDisabled()) {

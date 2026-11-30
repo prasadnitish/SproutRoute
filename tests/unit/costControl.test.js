@@ -120,7 +120,8 @@ test("every limit and weight has the documented default and reads from env", () 
   const d = readCostControlConfig({});
   assert.deepEqual(d.limits.device, { plan: { day: 10, month: 40 }, parse: { day: 40 }, assist: { day: 40 }, places: { day: 40 } });
   assert.deepEqual(d.limits.ip, { plan: { day: 5 }, parse: { day: 20 }, assist: { day: 20 }, places: { day: 20 } });
-  assert.deepEqual(d.costCents, { plan: 5.5, parse: 0.3, packing: 0.5, tips: 0.5, places: 3.5, photo: 0.7 });
+  assert.deepEqual(d.costCents, { plan: 5.5, parse: 0.3, extract: 3.5, packing: 0.5, tips: 0.5, places: 3.5, photo: 0.7 });
+  assert.equal(d.extractCapCents, 500);
   assert.equal(d.dailyCapCents, 2500);
   assert.equal(d.unattestedCapCents, 500);
   assert.equal(d.allowDevelopment, false);
@@ -543,4 +544,49 @@ test("memory counters purge rows older than the cutoff", () => {
   memory.consume([item("2026-11-01")]);
   memory.purge("2026-09-28");
   assert.equal(memory.size, 1);
+});
+
+// ── Social Save extraction ──
+
+test("extraction is priced at its worst-case model cost, not the 0.3 cent trip-search rate", () => {
+  assert.equal(readCostControlConfig({}).costCents.extract, 3.5);
+  const c = readCostControlConfig({ COST_EXTRACT_CENTS: "2", EXTRACTION_DAILY_CAP_USD: "1.5" });
+  assert.equal(c.costCents.extract, 2);
+  assert.equal(c.extractCapCents, 150);
+});
+
+test("extraction counts toward the global cap and its own daily extraction cap, and shares the parse quota", async () => {
+  const ctx = setup();
+  await run(ctx.cc, "extract", mockReq({ path: "/api/v1/social-save/extract" }));
+  const items = ctx.store.calls[0].items;
+  assert.deepEqual(items.map((i) => i.role), ["ip-day", "global-unattested", "global-extract", "global-all"]);
+  assert.equal(items.find((i) => i.role === "ip-day").bucket.endsWith(":parse"), true);
+  assert.equal(items.every((i) => i.incCost === 3.5), true);
+  assert.equal(items.find((i) => i.role === "global-extract").limitCost, 500);
+});
+
+test("when the extraction cap is spent, extraction answers EXTRACTION_UNAVAILABLE and trip planning keeps working", async () => {
+  // 3.5 cents per extraction: two fit under 7 cents, the third does not.
+  const ctx = setup({ env: { EXTRACTION_DAILY_CAP_USD: "0.07", UNATTESTED_DAILY_CAP_USD: "5", IP_PLAN_DAILY_LIMIT: "100", IP_PARSE_DAILY_LIMIT: "100" } });
+  const req = () => mockReq({ path: "/api/v1/social-save/extract" });
+  assert.equal((await run(ctx.cc, "extract", req())).passed, true);
+  assert.equal((await run(ctx.cc, "extract", req())).passed, true);
+  const { passed, res } = await run(ctx.cc, "extract", req());
+  assert.equal(passed, false);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.code, "EXTRACTION_UNAVAILABLE");
+  assert.match(res.body.message, /save the link for review/);
+  assert.equal(res.body.retryable, false);
+  assert.equal(res.locals.costControlRejected, true);
+  assert.equal((await run(ctx.cc, "plan", mockReq())).passed, true);
+  assert.equal(ctx.notified.at(-1).kind, "spend_cap_100");
+  assert.match(ctx.notified.at(-1).text, /AI extraction/);
+});
+
+test("a denied extraction does not use up the global daily cap", async () => {
+  // Global cap 7 cents, extraction cap 3.5: one extraction fits, the second is refused and must not be counted.
+  const ctx = setup({ env: { DAILY_SPEND_CAP_USD: "0.07", EXTRACTION_DAILY_CAP_USD: "0.035", IP_PARSE_DAILY_LIMIT: "100", IP_PLACES_DAILY_LIMIT: "100" } });
+  assert.equal((await run(ctx.cc, "extract", mockReq())).passed, true);
+  assert.equal((await run(ctx.cc, "extract", mockReq())).res.statusCode, 503);
+  assert.equal((await run(ctx.cc, "places", mockReq())).passed, true); // 3.5 + 3.5 = 7 fits exactly
 });
