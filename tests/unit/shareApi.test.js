@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../../src/frontend/src/services/api.js', import.meta.url), 'utf8');
-const code = source.replaceAll("'./journeyTrace.js'", JSON.stringify(new URL('../../src/frontend/src/services/journeyTrace.js', import.meta.url).href)).replaceAll('import.meta.env', JSON.stringify({ PROD: true }));
+const code = source.replaceAll("'./humanPass.js'", JSON.stringify(new URL("../../src/frontend/src/services/humanPass.js", import.meta.url).href)).replaceAll("'./journeyTrace.js'", JSON.stringify(new URL('../../src/frontend/src/services/journeyTrace.js', import.meta.url).href)).replaceAll('import.meta.env', JSON.stringify({ PROD: true }));
 
 test('share tokens use headers and revocation accepts an empty 204 response', async () => {
   const original = global.fetch;

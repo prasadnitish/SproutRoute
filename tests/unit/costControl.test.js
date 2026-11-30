@@ -43,7 +43,7 @@ function fakeStore() {
   };
 }
 
-function setup({ env = {}, store = fakeStore(), clock = { t: T0 }, alerts } = {}) {
+function setup({ env = {}, store = fakeStore(), clock = { t: T0 }, alerts, humanCheck } = {}) {
   const config = readCostControlConfig(env);
   const notified = [];
   const cc = createCostControl({
@@ -55,6 +55,7 @@ function setup({ env = {}, store = fakeStore(), clock = { t: T0 }, alerts } = {}
     challengeSecret: fixture.secret,
     ipHashSecret: "ip-hash-secret-for-tests",
     attestRootPem: fixture.rootPem,
+    humanCheck,
   });
   const routes = {};
   cc.mountDeviceRoutes({ post: (path, ...handlers) => { routes[path] = handlers.at(-1); } }, { limiter: () => {} });
@@ -353,6 +354,113 @@ test("unattested traffic is held to its own smaller cap while attested devices c
   assert.equal((await run(ctx.cc, "places", mockReq())).passed, true);
   assert.equal((await run(ctx.cc, "places", mockReq({ ip: "198.51.100.9" }))).res.body.code, "DAILY_CAPACITY_REACHED");
   assert.equal((await run(ctx.cc, "places", signedRequest(ctx, 1, { path: "/api/v1/places/enrich" }))).passed, true);
+});
+
+// ── Human check (Cloudflare Turnstile pass) ──
+
+// Stands in for services/humanCheck.js: a request "holds a pass" when the test marks it.
+function fakeHumanCheck({ required = false } = {}) {
+  return { enabled: true, required, hasPass: (req) => req.hasPass === true };
+}
+const withPass = (opts) => Object.assign(mockReq(opts), { hasPass: true });
+const unattestedBucket = (store) => store.calls.at(-1).items.find((i) => i.role.startsWith("global-un"));
+
+test("UNVERIFIED_DAILY_CAP_USD defaults to $1", () => {
+  assert.equal(readCostControlConfig({}).unverifiedCapCents, 100);
+  assert.equal(readCostControlConfig({ UNVERIFIED_DAILY_CAP_USD: "2.5" }).unverifiedCapCents, 250);
+});
+
+test("with the human check on, web visitors with a pass draw on the unattested cap and everyone else on the unverified cap", async () => {
+  const ctx = setup({ humanCheck: fakeHumanCheck() });
+  assert.equal((await run(ctx.cc, "plan", withPass())).passed, true);
+  assert.deepEqual(
+    { role: unattestedBucket(ctx.store).role, bucket: unattestedBucket(ctx.store).bucket, cap: unattestedBucket(ctx.store).limitCost },
+    { role: "global-unattested", bucket: "global:unattested", cap: 500 },
+  );
+  assert.equal((await run(ctx.cc, "plan", mockReq())).passed, true);
+  assert.deepEqual(
+    { role: unattestedBucket(ctx.store).role, bucket: unattestedBucket(ctx.store).bucket, cap: unattestedBucket(ctx.store).limitCost },
+    { role: "global-unverified", bucket: "global:unverified", cap: 100 },
+  );
+  // The per-IP quota is the same either way.
+  assert.ok(ctx.store.calls.every((c) => c.items.some((i) => i.role === "ip-day")));
+});
+
+test("bots that use up the unverified cap don't stop visitors who passed the check, or attested devices", async () => {
+  const ctx = setup({ env: { UNVERIFIED_DAILY_CAP_USD: "0.07", IP_PLACES_DAILY_LIMIT: "100" }, humanCheck: fakeHumanCheck() });
+  await attest(ctx);
+  assert.equal((await run(ctx.cc, "places", mockReq({ ip: "198.51.100.1" }))).passed, true);
+  assert.equal((await run(ctx.cc, "places", mockReq({ ip: "198.51.100.2" }))).passed, true);
+  const blocked = await run(ctx.cc, "places", mockReq({ ip: "198.51.100.3" }));
+  assert.equal(blocked.res.statusCode, 503);
+  assert.equal(blocked.res.body.code, "DAILY_CAPACITY_REACHED");
+  assert.equal((await run(ctx.cc, "places", withPass({ ip: "203.0.113.20" }))).passed, true);
+  assert.equal((await run(ctx.cc, "places", signedRequest(ctx, 1, { path: "/api/v1/places/enrich" }))).passed, true);
+});
+
+test("reaching the unverified cap alerts as unverified traffic", async () => {
+  const ctx = setup({ env: { UNVERIFIED_DAILY_CAP_USD: "0.04", IP_PLACES_DAILY_LIMIT: "100" }, humanCheck: fakeHumanCheck() });
+  await run(ctx.cc, "places", mockReq());
+  await run(ctx.cc, "places", mockReq());
+  assert.ok(ctx.notified.some((n) => n.kind === "spend_cap_100" && /unverified/.test(n.text)), JSON.stringify(ctx.notified));
+});
+
+test("TURNSTILE_REQUIRED turns a missing pass into 403 HUMAN_CHECK_REQUIRED before anything is counted", async () => {
+  const ctx = setup({ humanCheck: fakeHumanCheck({ required: true }) });
+  const { passed, res } = await run(ctx.cc, "plan", mockReq());
+  assert.equal(passed, false);
+  assert.equal(res.statusCode, 403);
+  assert.deepEqual(res.body, {
+    code: "HUMAN_CHECK_REQUIRED",
+    message: "Please complete the quick check that you're not a bot, then try again.",
+    category: "human_check",
+    retryable: true,
+    requestId: "req-1",
+  });
+  assert.equal(ctx.store.calls.length, 0);
+  assert.equal((await run(ctx.cc, "plan", withPass())).passed, true);
+});
+
+test("TURNSTILE_REQUIRED never asks an attested device for a pass", async () => {
+  const ctx = setup({ humanCheck: fakeHumanCheck({ required: true }) });
+  await attest(ctx);
+  const { passed, req } = await run(ctx.cc, "plan", signedRequest(ctx, 1));
+  assert.equal(passed, true);
+  assert.equal(req.costControl.identity, "device");
+});
+
+test("a genuine device whose signature arrived out of order is not asked for a pass, and keeps the web cap", async () => {
+  const ctx = setup({ humanCheck: fakeHumanCheck({ required: true }) });
+  await attest(ctx);
+  const first = signedRequest(ctx, 1);
+  assert.equal((await run(ctx.cc, "plan", first)).req.costControl.identity, "device");
+  const late = await run(ctx.cc, "plan", { ...first, costControl: undefined });
+  assert.equal(late.passed, true);
+  assert.equal(late.req.costControl.reason, "counter-replay");
+  assert.equal(unattestedBucket(ctx.store).bucket, "global:unattested");
+});
+
+test("while the device store is down, signed requests are not asked for a pass", async () => {
+  const store = fakeStore();
+  const ctx = setup({ store, humanCheck: fakeHumanCheck({ required: true }) });
+  await attest(ctx);
+  const signed = signedRequest(ctx, 1);
+  store.findDevice = async () => { throw new Error("down"); };
+  const fresh = setup({ store, humanCheck: fakeHumanCheck({ required: true }) });
+  const { passed, req } = await run(fresh.cc, "plan", signed);
+  assert.equal(passed, true);
+  assert.equal(req.costControl.reason, "store-unavailable");
+});
+
+test("TURNSTILE_REQUIRED leaves the photo route (spend cap only) alone", async () => {
+  const ctx = setup({ humanCheck: fakeHumanCheck({ required: true }) });
+  assert.equal((await run(ctx.cc, "photo", mockReq({ method: "GET", path: "/api/v1/places/photo", body: undefined }))).passed, true);
+});
+
+test("with the human check off, unattested traffic keeps the single unattested cap", async () => {
+  const ctx = setup({ humanCheck: { enabled: false, required: true, hasPass: () => false } });
+  assert.equal((await run(ctx.cc, "plan", mockReq())).passed, true);
+  assert.equal(unattestedBucket(ctx.store).bucket, "global:unattested");
 });
 
 test("the photo route counts toward the cap without device headers", async () => {

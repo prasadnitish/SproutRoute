@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from "react";
+import { ensureHumanPass } from "../services/humanPass.js";
 
 export function usePlacesEnrich() {
   const [enrichedData, setEnrichedData] = useState({});
@@ -10,8 +11,10 @@ export function usePlacesEnrich() {
 
     inflight.current.add(key);
     try {
+      await ensureHumanPass();
       const res = await fetch("/api/v1/places/enrich", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ activityName, destination, category }),
       });

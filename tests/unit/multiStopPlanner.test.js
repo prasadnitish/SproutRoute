@@ -320,3 +320,39 @@ test('route-stop batches pass cancellation and schedule each batch from its actu
   assert.equal(providerSignal,controller.signal);
   assert.deepEqual(dates.slice(0,2),['2026-12-20','2026-12-23']);
 });
+
+test("planRouteStops schedules each stop around that stop's own center", async () => {
+  const centers = [];
+  const routePlan = {
+    tripShape: "multi_stop",
+    totalDays: 2,
+    stops: [
+      { id: "amsterdam", name: "Amsterdam", displayName: "Amsterdam", arrivalDate: "2026-06-01", departureDate: "2026-06-02", nights: 1, dayStart: 1, dayEnd: 1, role: "must_visit" },
+      { id: "berlin", name: "Berlin", displayName: "Berlin", arrivalDate: "2026-06-02", departureDate: "2026-06-03", nights: 1, dayStart: 2, dayEnd: 2, role: "must_visit" },
+    ],
+    transitLegs: [],
+    warnings: [],
+  };
+
+  await planRouteStops({
+    routePlan,
+    baseTrip: { activities: [], children: [{ age: 3 }], pets: [], foodPreferences: null },
+    geocodeLocationFn: async (name) => ({ lat: name === "Amsterdam" ? 52.37 : 52.52, lon: name === "Amsterdam" ? 4.9 : 13.4, countryCode: name === "Amsterdam" ? "NL" : "DE" }),
+    getWeatherForecastFn: async () => ({ summary: "", forecast: [] }),
+    generateTripPlanChunkedFn: async (tripInput, weather, onChunk) => {
+      const plan = { suggestedActivities: [], dailyItinerary: [{ day: "Day 1", activities: [], notes: "" }], tips: [] };
+      onChunk(plan, { chunk: 1, totalChunks: 1, dayOffset: 0 });
+      return plan;
+    },
+    scheduleItineraryFn: (plan, enriched, startDate, options) => {
+      centers.push([options.routeStop.id, options.center?.lat, options.center?.lon]);
+      return plan.dailyItinerary.map((day) => ({ ...day, scheduled: [] }));
+    },
+    onEvent: () => {},
+  });
+
+  assert.ok(centers.length >= 2);
+  for (const [id, lat, lon] of centers) {
+    assert.deepEqual([lat, lon], id === "amsterdam" ? [52.37, 4.9] : [52.52, 13.4]);
+  }
+});

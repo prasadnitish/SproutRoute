@@ -1,4 +1,5 @@
 import {journeyHeaders,markJourney,exportJourney} from './journeyTrace.js';
+import { ensureHumanPass, clearHumanPass, isMeteredUrl } from './humanPass.js';
 // Frontend API client — Phase 2 reliability upgrade
 // Fixes:
 //   #2: response.json() crash on non-JSON 502 HTML bodies → parseSafeResponse
@@ -65,9 +66,11 @@ async function parseSafeResponse(response) {
 
   // Try to get message from body
   let bodyMessage = null;
+  let code;
   try {
     const json = await response.json();
     bodyMessage = json?.message || json?.error || null;
+    code = typeof json?.code === "string" ? json.code : undefined;
   } catch {
     try {
       const text = await response.text();
@@ -85,6 +88,7 @@ async function parseSafeResponse(response) {
   const err = new Error(humanMessage);
   err.status = status;
   err.retryable = retryable;
+  if (code) err.code = code;
   if (rateLimitReset !== undefined) err.rateLimitReset = rateLimitReset;
   throw err;
 }
@@ -100,6 +104,21 @@ async function parseSafeResponse(response) {
  * @returns {Promise<any>} Parsed JSON
  */
 async function fetchWithRetry(url, options = {}, config = {}) {
+  if (!isMeteredUrl(url)) return fetchWithBackoff(url, options, config);
+  // AI routes: carry the human-check pass, and if the server asks for the check again, do it and retry once.
+  await ensureHumanPass(API_BASE_URL);
+  const withPass = { ...options, credentials: "include" };
+  try {
+    return await fetchWithBackoff(url, withPass, config);
+  } catch (err) {
+    if (err.code !== "HUMAN_CHECK_REQUIRED") throw err;
+    clearHumanPass(API_BASE_URL);
+    await ensureHumanPass(API_BASE_URL);
+    return fetchWithBackoff(url, withPass, config);
+  }
+}
+
+async function fetchWithBackoff(url, options = {}, config = {}) {
   const {
     maxRetries = 2,
     retryableStatuses = [502, 503, 504],
@@ -340,12 +359,20 @@ export async function streamTripPlan(tripData, onEvent, signal) {
   let streamCompleted = false;
 
   try {
-    const response = await fetch(url, {
+    const request = () => fetch(url, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...journeyHeaders(signal) },
       body: JSON.stringify(tripData),
       signal,
     });
+    await ensureHumanPass(API_BASE_URL);
+    let response = await request();
+    if (response.status === 403 && (await response.clone().json().catch(() => null))?.code === "HUMAN_CHECK_REQUIRED") {
+      clearHumanPass(API_BASE_URL);
+      await ensureHumanPass(API_BASE_URL);
+      response = await request();
+    }
 
     if (!response.ok) await parseSafeResponse(response);
 

@@ -73,7 +73,13 @@ test("getCarSeatGuidance falls back to age-based status when metrics are missing
   });
 
   assert.equal(result.jurisdictionCode, "CA");
-  assert.equal(result.results[0].requiredRestraint, "forward_facing_harness");
+  // Age 2 matches only the harness stage, but that stage has a minimum weight we don't
+  // know, so the card also names the more protective rear-facing stage and leads with it.
+  assert.equal(result.results[0].requiredRestraint, "rear_facing");
+  assert.equal(
+    result.results[0].requiredRestraintLabel,
+    "Rear-facing car seat or forward-facing seat with harness, depending on weight and height",
+  );
   assert.equal(result.results[0].status, "Needs review");
   assert.equal(
     result.results[0].rationale.includes("weight/height details are incomplete"),

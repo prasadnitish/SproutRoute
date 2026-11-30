@@ -216,6 +216,19 @@ function evaluateChild(child, ruleSet) {
   }
 
   if (ageOnlyCandidates.length > 0) {
+    // A lone age match whose height or weight minimum we can't check might not apply yet:
+    // a child below that minimum stays in the previous stage. Name that more protective
+    // stage too, and lead with it, so age alone never yields a settled "Seat belt".
+    if (ageOnlyCandidates.length === 1) {
+      const only = ageOnlyCandidates[0];
+      const unmetMinimum =
+        (Number.isFinite(only.minHeightIn) && !Number.isFinite(child.heightIn)) ||
+        (Number.isFinite(only.minWeightLb) && !Number.isFinite(child.weightLb));
+      const previous = rules.filter((rule) => rule.priority < only.priority).pop();
+      if (unmetMinimum && previous && previous.requiredRestraint !== only.requiredRestraint) {
+        ageOnlyCandidates.unshift(previous);
+      }
+    }
     const fallbackRule = ageOnlyCandidates[0];
     // Overlapping stages (for example harness and booster) cannot be told apart without
     // weight and height, so name each one instead of presenting the first as the answer.
@@ -388,6 +401,13 @@ const COUNTRY_GUIDANCE = {
       { label: "4–8 years", guidance: "Forward-facing with harness, then booster seat" },
       { label: "8+ years or over 145 cm", guidance: "Seat belt" },
     ],
+    // Shown when ages arrive without height or weight (the app's usual case).
+    // NEEDS OWNER REVIEW: wording shown in place of a single stage.
+    sizeUnknownGuidance: {
+      under4: "A rear-facing seat or a forward-facing seat with a harness, chosen by your child's height and weight. Each province sets its own limits.",
+      from4: "A forward-facing seat with a harness, a booster seat or the seat belt, chosen by your child's height and weight. Each province sets its own limits for moving to a booster and then to the seat belt.",
+    },
+    sizeUnknownUntilMonths: 144,
     sourceUrl: "https://tc.canada.ca/en/road-transportation/child-car-safety-seats",
   },
   GB: {
@@ -399,15 +419,25 @@ const COUNTRY_GUIDANCE = {
       { label: "4–12 years / under 135 cm", guidance: "Booster seat with seat belt or high-back booster" },
       { label: "12+ years or over 135 cm", guidance: "Adult seat belt" },
     ],
+    // NEEDS OWNER REVIEW: wording shown in place of a single stage.
+    sizeUnknownGuidance: {
+      under4: "A rear-facing seat or a forward-facing seat with a harness, chosen by your child's height or weight. UK law requires an approved child seat until 12 years old or 135 cm tall, whichever comes first.",
+      from4: "A seat with a harness, a high-back booster or a booster cushion, chosen by your child's height or weight, until they are 12 years old or 135 cm tall, whichever comes first.",
+    },
+    sizeUnknownUntilMonths: 144,
     sourceUrl: "https://www.gov.uk/child-car-seats-the-rules",
   },
   AU: {
+    // Australian road rules set restraints by age, so age alone is enough here.
+    // NEEDS OWNER REVIEW against the official road rules before release.
     name: "Australia",
-    summary: "Australian national standards require rear-facing until age 4, then forward-facing to age 7.",
+    summary:
+      "Australian road rules set child restraints by age: rear-facing until at least 6 months, a restraint with an inbuilt harness until at least 4 years, and a harness restraint or booster seat until at least 7 years.",
     rules: [
-      { label: "Under 4 years", guidance: "Rear-facing child restraint" },
-      { label: "4–7 years", guidance: "Forward-facing child restraint or approved booster seat" },
-      { label: "7+ years", guidance: "Booster seat until can fit in adult seat belt properly" },
+      { label: "Under 6 months", guidance: "Rear-facing child restraint" },
+      { label: "6 months to 4 years", guidance: "Rear-facing or forward-facing child restraint with an inbuilt harness" },
+      { label: "4–7 years", guidance: "Forward-facing child restraint with an inbuilt harness, or a booster seat" },
+      { label: "7+ years", guidance: "Booster seat until the adult seat belt fits properly" },
     ],
     sourceUrl: "https://www.infrastructure.gov.au/roads/safety/child_restraints",
   },
@@ -424,7 +454,7 @@ function buildInternationalGuidance({ countryCode, children, destination, tripDa
   // Returns structured guidance for non-US destinations using country-level rules.
   // Note: Always advise users to verify current local regulations before travel.
   const normalizedChildren = normalizeChildren(children);
-  const countryInfo = COUNTRY_GUIDANCE[countryCode];
+  let countryInfo = COUNTRY_GUIDANCE[countryCode];
   const isEU = EU_COUNTRIES.has(countryCode);
 
   let jurisdictionName, summary, rulesList, sourceUrl, guidanceMode;
@@ -446,6 +476,14 @@ function buildInternationalGuidance({ countryCode, children, destination, tripDa
       { label: "18–36 kg (approx. 4–10 years)", guidance: "Booster seat with seat belt (Group 2/3)" },
       { label: "Over 135 cm", guidance: "Adult seat belt" },
     ];
+    countryInfo = {
+      // NEEDS OWNER REVIEW: wording shown in place of a single stage.
+      sizeUnknownGuidance: {
+        under4: "An approved rear-facing seat or forward-facing seat with a harness, chosen by your child's height and weight.",
+        from4: "An approved seat with a harness or a booster seat, chosen by your child's height and weight. Each country sets when a child can move to the adult seat belt.",
+      },
+      sizeUnknownUntilMonths: 144,
+    };
     sourceUrl = "https://unece.org/transport/vehicle-regulations/working-party-29-wp29/regulations-annexed-1958-agreement";
     guidanceMode = "eu_baseline";
   } else {
@@ -497,15 +535,29 @@ function buildInternationalGuidance({ countryCode, children, destination, tripDa
         else if (ageYears < 12) matched = rulesList[2];
         else matched = rulesList[3];
       } else if (countryCode === "AU") {
-        if (ageYears < 4) matched = rulesList[0];
-        else if (ageYears < 7) matched = rulesList[1];
-        else matched = rulesList[2];
+        if (child.ageMonths < 6) matched = rulesList[0];
+        else if (ageYears < 4) matched = rulesList[1];
+        else if (ageYears < 7) matched = rulesList[2];
+        else matched = rulesList[3];
       } else {
         // Generic
         if (child.ageMonths < 24) matched = rulesList[0];
         else if (ageYears < 5) matched = rulesList[1];
         else if (ageYears < 12) matched = rulesList[2];
         else matched = rulesList[3];
+      }
+
+      // Past the infant stage, these countries decide the seat by height or weight.
+      // Without either, name the options instead of picking one stage from age.
+      const sizeUnknown = child.weightLb == null && child.heightIn == null;
+      if (
+        sizeUnknown &&
+        countryInfo?.sizeUnknownGuidance &&
+        matched !== rulesList[0] &&
+        child.ageMonths < countryInfo.sizeUnknownUntilMonths
+      ) {
+        const { under4, from4 } = countryInfo.sizeUnknownGuidance;
+        matched = { label: "Height and weight decide", guidance: child.ageMonths < 48 ? under4 : from4 };
       }
 
       return {

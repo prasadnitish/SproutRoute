@@ -60,6 +60,7 @@ import { saveTripFeedback } from "./services/feedbackStore.js";
 import { createTripShareStore } from "./services/tripShareStore.js";
 import { mountTripShareRoutes } from "./routes/tripShares.js";
 import { createCostControl } from "./middleware/costControl.js";
+import { createHumanCheck } from "./services/humanCheck.js";
 
 const parseInput = tracing.wrap('tool.parseInput', raw_parseInput);
 
@@ -426,7 +427,9 @@ export function createApp(deps = {}) {
     attractionMemoryService = createAttractionMemoryService(),
     groupTripStore = createGroupTripStore(),
     tripShareStore = createTripShareStore(),
-    costControl = createCostControl(),
+    // Cloudflare Turnstile for the web app; off unless TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are set.
+    humanCheck = createHumanCheck(),
+    costControl = createCostControl({ humanCheck }),
     getSupabaseAdminFn = getSupabaseAdmin,
     healthTimeoutMs = 2000,
     enableRequestLogging = process.env.NODE_ENV !== "test",
@@ -511,7 +514,7 @@ export function createApp(deps = {}) {
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader(
       "Content-Security-Policy",
-      `default-src 'self'; script-src 'self' 'unsafe-inline' https://appleid.cdn-apple.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleapis.com https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' ${accountOrigin} https://appleid.apple.com https://us.i.posthog.com https://us-assets.i.posthog.com https://cloudflareinsights.com; font-src 'self'; frame-src https://appleid.apple.com https://www.google.com https://maps.google.com; frame-ancestors 'none';`,
+      `default-src 'self'; script-src 'self' 'unsafe-inline' https://appleid.cdn-apple.com https://us-assets.i.posthog.com https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleapis.com https://*.googleusercontent.com https://*.gstatic.com; connect-src 'self' ${accountOrigin} https://appleid.apple.com https://us.i.posthog.com https://us-assets.i.posthog.com https://cloudflareinsights.com; font-src 'self'; frame-src https://appleid.apple.com https://www.google.com https://maps.google.com https://challenges.cloudflare.com; frame-ancestors 'none';`,
     );
     if (process.env.NODE_ENV === "production") {
       res.setHeader(
@@ -628,6 +631,8 @@ export function createApp(deps = {}) {
     message: { code: "RATE_LIMITED", message: "Too many requests. Please try again in 15 minutes.", category: "rate_limit", retryable: true },
   });
   costControl.mountDeviceRoutes(app, { limiter: deviceLimiter });
+  // The page's Turnstile config and the token check that sets the pass cookie the meter reads.
+  humanCheck.mountRoutes(app, { limiter: deviceLimiter });
   // Persistent per-device / per-IP quotas and the daily spend cap, after the burst limiters.
   const meter = costControl.meter;
   mountSocialSave(app, {limiter: apiLimiter, aiLimiter, meter, ...deps.socialSave});
@@ -865,7 +870,7 @@ export function createApp(deps = {}) {
       // Schedule itinerary using time-slot heuristics only (no Places data needed).
       let scheduledItinerary = null;
       try {
-        scheduledItinerary = scheduleItinerary(tripPlan, {}, startDate, { hasChildren: children.length > 0 });
+        scheduledItinerary = scheduleItinerary(tripPlan, {}, startDate, { hasChildren: children.length > 0, center: coords });
       } catch (scheduleErr) {
         log.warn("trip-plan:schedule-failed", { reqId: req.reqId, ...errorFields(scheduleErr) });
       }
@@ -2028,7 +2033,7 @@ export function createApp(deps = {}) {
             let scheduled = null;
             try {
               const chunkStartDate = chunks[meta.chunk - 1]?.startDate || startDate;
-              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0 });
+              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0, center: coords });
             } catch (scheduleErr) {
               log.warn("stream:schedule-failed", { reqId, chunk: meta.chunk, ...errorFields(scheduleErr) });
             }

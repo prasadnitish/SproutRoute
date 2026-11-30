@@ -36,6 +36,16 @@ const KINDS = {
   photo: null, // counts toward the spend cap only
 };
 
+// Device fallbacks that still come from the real app (see resolveIdentity).
+const APP_FALLBACKS = new Set(["counter-replay", "store-unavailable"]);
+
+// Spend caps that alert, and how the alert names the traffic.
+const SPEND_ROLES = {
+  "global-all": "all traffic",
+  "global-unattested": "unattested (web and unverified) traffic",
+  "global-unverified": "unverified (no human check: scripts, bots, unsigned app builds) traffic",
+};
+
 const NOUNS = {
   plan: "trip plans",
   parse: "trip searches",
@@ -83,6 +93,9 @@ export function readCostControlConfig(env = process.env) {
     },
     dailyCapCents: usdToCents(n("DAILY_SPEND_CAP_USD", 25)),
     unattestedCapCents: usdToCents(n("UNATTESTED_DAILY_CAP_USD", 5)),
+    // With the human check on, unattested requests without a Turnstile pass (scripts, bots, app builds that could
+    // not sign) share this smaller cap, so they can't use up the web budget.
+    unverifiedCapCents: usdToCents(n("UNVERIFIED_DAILY_CAP_USD", 1)),
   };
 }
 
@@ -106,6 +119,7 @@ export function createCostControl({
   challengeSecret = process.env.DEVICE_CHALLENGE_SECRET,
   ipHashSecret = process.env.DEVICE_CHALLENGE_SECRET || process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
   attestRootPem, // tests only; defaults to the pinned Apple root inside verifyAttestation
+  humanCheck = null, // services/humanCheck.js; null keeps one unattested cap
 } = {}) {
   // Secrets are resolved on first use so the warning lands in the logs of a running server, not at import.
   let signer;
@@ -201,7 +215,7 @@ export function createCostControl({
     }
   }
 
-  function buildItems(kind, identity, req, t) {
+  function buildItems(kind, identity, req, t, humanPass) {
     const category = KINDS[kind];
     const day = dayOf(t);
     const cost = config.costCents[kind];
@@ -217,7 +231,11 @@ export function createCostControl({
       }
     } else if (category) {
       items.push(item("ip-day", `ip:${hashIp(req.ip)}:${category}`, day, day, { limitCount: config.limits.ip[category].day }));
-      items.push(item("global-unattested", "global:unattested", day, day, { limitCost: config.unattestedCapCents }));
+      if (humanCheck?.enabled && !humanPass) {
+        items.push(item("global-unverified", "global:unverified", day, day, { limitCost: config.unverifiedCapCents }));
+      } else {
+        items.push(item("global-unattested", "global:unattested", day, day, { limitCost: config.unattestedCapCents }));
+      }
     }
     items.push(item("global-all", "global:all", day, day, { limitCost: config.dailyCapCents }));
     return items;
@@ -227,7 +245,7 @@ export function createCostControl({
   function checkSpend(items, rows, t) {
     const day = dayOf(t);
     for (const item of items) {
-      if (item.role !== "global-all" && item.role !== "global-unattested") continue;
+      if (!SPEND_ROLES[item.role]) continue;
       const row = rows.find((r) => r.bucket === item.bucket && r.period === item.period);
       if (!row || !item.limitCost) continue;
       const level = row.denied || row.cost >= item.limitCost ? 100 : row.cost >= 0.8 * item.limitCost ? 80 : 0;
@@ -237,7 +255,7 @@ export function createCostControl({
       if (alerted.size > 50) alerted.clear();
       alerted.add(tag);
       if (level === 100) alerted.add(`${day}:${item.bucket}:80`);
-      const scope = item.role === "global-all" ? "all traffic" : "unattested (web and unverified) traffic";
+      const scope = SPEND_ROLES[item.role];
       const cap = `$${(item.limitCost / 100).toFixed(2)}`;
       const spent = `$${(row.cost / 100).toFixed(2)}`;
       const text = level === 100
@@ -292,18 +310,33 @@ export function createCostControl({
         maybePurge();
         const t = now();
         let identity = KINDS[kind] ? await resolveIdentity(req, res) : { type: "none" };
-        let items = buildItems(kind, identity, req, t);
+        const checking = identity.type === "ip" && Boolean(humanCheck?.enabled);
+        // The app can't show Turnstile. A signature that verified but arrived out of order, or one that could not be
+        // looked up because the store is down, is a real app install, so it counts as passing the check.
+        const humanPass = checking && (APP_FALLBACKS.has(identity.reason) || humanCheck.hasPass(req));
+        if (checking && humanCheck.required && !humanPass) {
+          logger.warn("cost-control:human-check-required", { kind, reason: identity.reason });
+          res.locals.costControlRejected = true;
+          return res.status(403).json({
+            code: "HUMAN_CHECK_REQUIRED",
+            message: "Please complete the quick check that you're not a bot, then try again.",
+            category: "human_check",
+            retryable: true,
+            requestId: req.reqId,
+          });
+        }
+        let items = buildItems(kind, identity, req, t, humanPass);
         let result = await store.consume(items, identity.type === "device"
           ? { keyId: identity.keyId, signCount: identity.signCount, knownSignCount: identity.device.signCount }
           : null);
         if (result.replay) {
           identity = { type: "ip", reason: "counter-replay" };
-          items = buildItems(kind, identity, req, t);
+          items = buildItems(kind, identity, req, t, humanPass);
           result = await store.consume(items, null);
         } else if (identity.type === "device") {
           cacheDevice(identity.keyId, { ...identity.device, signCount: identity.signCount });
         }
-        req.costControl = { identity: identity.type, reason: identity.reason, degraded: Boolean(result.degraded) };
+        req.costControl = { identity: identity.type, reason: identity.reason, human: humanPass, degraded: Boolean(result.degraded) };
         if (identity.reason) {
           logger.warn("cost-control:device-fallback", { kind, reason: identity.reason });
         } else if (identity.type === "ip" && /^SproutRoute-iOS\//.test(req.get("user-agent") || "")) {
