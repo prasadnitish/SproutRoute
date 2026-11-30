@@ -30,6 +30,7 @@ const DEVICE_CACHE_MAX = 10_000;
 const KINDS = {
   plan: "plan",
   parse: "parse",
+  extract: "parse", // Social Save AI extraction: trip-search quotas, but priced and capped on its own
   packing: "assist",
   tips: "assist",
   places: "places",
@@ -44,6 +45,7 @@ const SPEND_ROLES = {
   "global-all": "all traffic",
   "global-unattested": "unattested (web and unverified) traffic",
   "global-unverified": "unverified (no human check: scripts, bots, unsigned app builds) traffic",
+  "global-extract": "AI extraction (Social Save)",
 };
 
 const NOUNS = {
@@ -86,6 +88,8 @@ export function readCostControlConfig(env = process.env) {
     costCents: {
       plan: n("COST_PLAN_CENTS", 5.5),
       parse: n("COST_PARSE_CENTS", 0.3),
+      // Worst case for one extraction: 12,000 characters in and 6,000 tokens out on gpt-6.1-terra is about 3.3 cents.
+      extract: n("COST_EXTRACT_CENTS", 3.5),
       packing: n("COST_PACKING_CENTS", 0.5),
       tips: n("COST_TRAVEL_TIPS_CENTS", 0.5),
       places: n("COST_PLACES_ENRICH_CENTS", 3.5),
@@ -96,6 +100,8 @@ export function readCostControlConfig(env = process.env) {
     // With the human check on, unattested requests without a Turnstile pass (scripts, bots, app builds that could
     // not sign) share this smaller cap, so they can't use up the web budget.
     unverifiedCapCents: usdToCents(n("UNVERIFIED_DAILY_CAP_USD", 1)),
+    // AI extraction has its own daily cap, so a burst of free-tier accounts cannot use up the planning budget.
+    extractCapCents: usdToCents(n("EXTRACTION_DAILY_CAP_USD", 5)),
   };
 }
 
@@ -237,6 +243,9 @@ export function createCostControl({
         items.push(item("global-unattested", "global:unattested", day, day, { limitCost: config.unattestedCapCents }));
       }
     }
+    if (kind === "extract") {
+      items.push(item("global-extract", "global:extract", day, day, { limitCost: config.extractCapCents }));
+    }
     items.push(item("global-all", "global:all", day, day, { limitCost: config.dailyCapCents }));
     return items;
   }
@@ -287,6 +296,19 @@ export function createCostControl({
       return quota("IP_DAILY_LIMIT", limit, nextUtcDay(t), `This network has used today's ${limit} free ${noun}. They reset at midnight UTC.`);
     }
     const resetAt = nextUtcDay(t);
+    if (deniedRoles.has("global-extract")) {
+      return {
+        status: 503,
+        resetAt,
+        body: {
+          code: "EXTRACTION_UNAVAILABLE",
+          message: "AI extraction has reached today's capacity. You can still save the link for review.",
+          resetAt,
+          retryable: false,
+          category: "capacity",
+        },
+      };
+    }
     return {
       status: 503,
       resetAt,

@@ -208,3 +208,100 @@ test("purchase refresh verifies only the signed-in user and returns current allo
   assert.equal((await response.json()).plan,'premium');
   assert.deepEqual(verified,[owner]);
 });
+
+// ── Production free tier ──
+
+function memoryBilling(limit) {
+  const rows = new Map();
+  const calls = [];
+  const used = () => [...rows.values()].filter((row) => row.charged).length;
+  const status = (args) => ({
+    plan: "free", freeLimit: args.free_limit, premiumLimit: args.premium_limit, limit: args.free_limit,
+    used: used(), remaining: Math.max(0, args.free_limit - used() - [...rows.values()].filter((row) => !row.result).length),
+    resetsAt: "2026-12-01T00:00:00.000Z",
+  });
+  return {
+    calls,
+    async rpc(name, args) {
+      calls.push([name, args]);
+      if (name !== "billing_finish") assert.equal(args.free_limit, limit);
+      if (name === "billing_status") return status(args);
+      if (name === "billing_reserve") {
+        const previous = rows.get(args.operation_id);
+        if (previous?.result) return { state: "cached", result: previous.result };
+        if (status(args).remaining <= 0) return { state: "limited" };
+        rows.set(args.operation_id, { token: args.operation_id, result: null, charged: false });
+        return { state: "reserved", token: args.operation_id };
+      }
+      const row = rows.get(args.operation_id);
+      Object.assign(row, { result: args.output ?? {}, charged: args.consume });
+      return true;
+    },
+  };
+}
+const signedIn = (req, _res, next) => { req.user = { id: owner }; next(); };
+const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
+
+test("free tier reports one limit, hides purchasing and has no RevenueCat routes", async (t) => {
+  const db = memoryBilling(2);
+  const url = await start(t, {
+    authenticate: signedIn,
+    billing: { mode: "free", env: { V3_FREE_EXTRACTIONS: "2" }, rpc: db.rpc, webhookHeader: "Bearer private-fixture", sync: async () => assert.fail("provider sync") },
+  });
+  const status = await fetch(url + "/billing");
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), {
+    plan: "free", freeLimit: 2, premiumLimit: 2, limit: 2, used: 0, remaining: 2, resetsAt: "2026-12-01T00:00:00.000Z", purchasable: false,
+  });
+  const refresh = await post(url + "/billing/refresh");
+  assert.equal(refresh.status, 200);
+  assert.equal((await refresh.json()).purchasable, false);
+  const hook = await post(url.replace("/social-save", "/billing/revenuecat"), { event: { type: "TRANSFER", environment: "SANDBOX", transferred_from: [owner], transferred_to: [owner] } });
+  assert.equal(hook.status, 404);
+});
+
+test("free tier meters REST extraction, replays a retry for free and stops at the limit", async (t) => {
+  const db = memoryBilling(2);
+  let models = 0;
+  const url = await start(t, {
+    authenticate: signedIn,
+    billing: { mode: "free", env: { V3_FREE_EXTRACTIONS: "2" }, rpc: db.rpc },
+    extract: async () => { models++; return { status: "review", origin: "supplied", candidates: [{ name: "Park" }] }; },
+  });
+  const extract = (requestId) => post(url + "/extract", { source: "https://example.org", requestId });
+  const first = "05410ab1-9f3a-46bd-b09e-00c5fa2a4c01";
+  assert.equal((await extract(first)).status, 200);
+  assert.equal((await extract(first)).status, 200);
+  assert.equal(models, 1, "a retry of the same request ID does not call the model again");
+  assert.equal((await extract("05410ab1-9f3a-46bd-b09e-00c5fa2a4c02")).status, 200);
+  const limited = await extract("05410ab1-9f3a-46bd-b09e-00c5fa2a4c03");
+  assert.equal(limited.status, 429);
+  assert.equal((await limited.json()).code, "EXTRACTION_LIMIT_REACHED");
+  assert.equal(models, 2);
+  const status = await (await fetch(url + "/billing")).json();
+  assert.deepEqual([status.used, status.remaining], [2, 0]);
+});
+
+test("free tier requires no RevenueCat settings", async (t) => {
+  const keys = ["REVENUECAT_SECRET_API_KEY", "REVENUECAT_WEBHOOK_AUTH"];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  t.after(() => { for (const key of keys) if (saved[key] !== undefined) process.env[key] = saved[key]; });
+  const db = memoryBilling(3);
+  const url = await start(t, { authenticate: signedIn, billing: { mode: "free", env: {}, rpc: db.rpc } });
+  assert.equal((await fetch(url + "/billing")).status, 200);
+  assert.equal((await post(url + "/billing/refresh")).status, 200);
+});
+
+test("billing routes stay hidden when billing is off, and full mode marks plans purchasable", async (t) => {
+  const off = await start(t, { authenticate: signedIn, billing: { mode: "off", preview: false } });
+  assert.equal((await fetch(off + "/billing")).status, 404);
+  assert.equal((await post(off + "/billing/refresh")).status, 404);
+  const full = await start(t, {
+    authenticate: signedIn,
+    billing: { mode: "full", env: {}, rpc: async () => ({ plan: "free", freeLimit: 3, premiumLimit: 30, limit: 3, used: 0, remaining: 3, resetsAt: "2026-12-01T00:00:00.000Z" }), sync: async () => {} },
+  });
+  const body = await (await fetch(full + "/billing")).json();
+  assert.equal(body.purchasable, true);
+  assert.equal(body.premiumLimit, 30);
+});

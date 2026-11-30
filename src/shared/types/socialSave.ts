@@ -64,4 +64,6 @@ export interface SocialBillingStatus {
   used: number;
   remaining: number;
   resetsAt: string;
+  /** false in the production free tier, where there is nothing to buy; true in staging. */
+  purchasable: boolean;
 }
