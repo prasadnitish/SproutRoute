@@ -4,7 +4,9 @@ The destination account stays signed in after a merge. Its connected providers s
 
 ## HTTP contract
 
-Both routes require a registered first-party Supabase user access token (Bearer). Each account involved must have authenticated with a code, magic link, or social provider within the past five minutes. Session refresh alone does not renew this proof. Account IDs and Apple subjects are derived from authenticated records. The API does not match email addresses.
+Both routes require a registered first-party Supabase user access token (Bearer). Each account involved must have authenticated with a code, magic link, or social provider within the past five minutes. Session refresh alone does not renew this proof.
+
+Deletion also accepts a password sign-in made within the same five minutes, but only for an address listed in the Railway variable `PASSWORD_PROOF_EMAILS` (comma-separated, case and spaces ignored). The address is the one Supabase verified for the token, not anything in `user_metadata`. If the variable is unset or empty, no password sign-in is accepted. Merge never accepts a password. Normal accounts have no password, and a user can set one through Supabase's own endpoints, so an unrestricted password proof would let a stolen session delete an account. The variable exists so the App Review demo account (appreview@sproutroute.app) can delete itself. Leave it unset, or limited to that one address. The server applies the usual checks to a password proof: Supabase verifies the token, the five-minute window comes from the token's sign-in time, and refreshed, anonymous and connector tokens are refused.
 
 | Method and route | JSON body | Result |
 |---|---|---|
