@@ -118,3 +118,9 @@ test("a deleted account is confirmed once, on the next page load", async () => {
   assert.equal(takeAccountDeleted(store), true);
   assert.equal(takeAccountDeleted(store), false);
 });
+
+test("a trip already in the account reads as saved and offers an update", async () => {
+  const { saveLabels } = await import("../../src/frontend/src/utils/accountTrip.js");
+  assert.deepEqual(saveLabels(new Set(), "a"), { header: "Save trip", action: "Save to this account" });
+  assert.deepEqual(saveLabels(new Set(["a"]), "a"), { header: "Saved", action: "Update saved trip" });
+});

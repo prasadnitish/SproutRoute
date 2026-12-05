@@ -135,3 +135,10 @@ export function takeAccountDeleted(storage = sessionStorage) {
     return false;
   }
 }
+
+// Button text for a trip this session saved to, or opened from, the account.
+export function saveLabels(savedIds, id) {
+  return savedIds.has(id)
+    ? { header: "Saved", action: "Update saved trip" }
+    : { header: "Save trip", action: "Save to this account" };
+}

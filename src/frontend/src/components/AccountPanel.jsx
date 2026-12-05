@@ -16,6 +16,7 @@ import {
   stageTripDraft,
   markAccountDeleted,
   takeAccountDeleted,
+  saveLabels,
 } from "../utils/accountTrip.js";
 import AccountDeletion, {
   getAppleRevocationProof,
@@ -81,6 +82,8 @@ export default function AccountPanel({
   });
   const [draft, setDraft] = useState(() => readTripDraft());
   const [lastSave, setLastSave] = useState(null);
+  const [savedIds, setSavedIds] = useState(() => new Set());
+  const markSaved = (id) => setSavedIds((ids) => new Set(ids).add(id));
   const [rows, setRows] = useState([]);
   const [more, setMore] = useState(false);
   const [merge, setMerge] = useState(false);
@@ -194,6 +197,7 @@ export default function AccountPanel({
         if (!active || previousAccount.current !== accountId) return;
         const row = checked(result);
         history.replaceState({}, "", "/account");
+        markSaved(row.id);
         onOpenTrip(row);
         close();
       })
@@ -245,6 +249,7 @@ export default function AccountPanel({
     const saved = await saveAccountTrip(client, accountId, draft);
     if (previousAccount.current !== accountId) return;
     setLastSave(saved);
+    markSaved(draft.id);
     clearPending();
     setGeneration((x) => x + 1);
     setStatus("Trip saved to your account.");
@@ -253,6 +258,7 @@ export default function AccountPanel({
     await undoAccountTripSave(client, accountId, lastSave);
     if (previousAccount.current !== accountId) return;
     const next = lastSave.draft;
+    setSavedIds((ids) => { const rest = new Set(ids); rest.delete(next.id); return rest; });
     setLastSave(null);
     setDraft(next);
     setGeneration(value => value + 1);
@@ -280,6 +286,7 @@ export default function AccountPanel({
     if (!row?.snapshot?.tripData)
       throw new Error("This saved itinerary is unavailable.");
     if (onOpenTrip) {
+      markSaved(row.id);
       onOpenTrip(row);
       close();
     } else window.location.assign("/account?trip=" + encodeURIComponent(id));
@@ -288,7 +295,7 @@ export default function AccountPanel({
   return (
     <>
       <button type="button" className={tripData ? primaryButton : button} onClick={show}>
-        {tripData ? "Save trip" : "My account"}
+        {tripData ? saveLabels(savedIds, tripId || newId.current).header : "My account"}
       </button>
       {open && (
         <dialog
@@ -327,7 +334,7 @@ export default function AccountPanel({
                   disabled={busy}
                   onClick={() => run(save)}
                 >
-                  Save to this account
+                  {saveLabels(savedIds, draft.id).action}
                 </button>
               ) : (
                 <p className="text-sm">
