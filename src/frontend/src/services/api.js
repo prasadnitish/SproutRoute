@@ -67,10 +67,12 @@ async function parseSafeResponse(response) {
   // Try to get message from body
   let bodyMessage = null;
   let code;
+  let serverRetryable;
   try {
     const json = await response.json();
     bodyMessage = json?.message || json?.error || null;
     code = typeof json?.code === "string" ? json.code : undefined;
+    serverRetryable = typeof json?.retryable === "boolean" ? json.retryable : undefined;
   } catch {
     try {
       const text = await response.text();
@@ -87,7 +89,8 @@ async function parseSafeResponse(response) {
 
   const err = new Error(humanMessage);
   err.status = status;
-  err.retryable = retryable;
+  err.retryable = serverRetryable ?? retryable;
+  err.serverRetryable = serverRetryable;
   if (code) err.code = code;
   if (rateLimitReset !== undefined) err.rateLimitReset = rateLimitReset;
   throw err;
@@ -174,7 +177,7 @@ async function fetchWithBackoff(url, options = {}, config = {}) {
         onRateLimitInfo(lastError.rateLimitReset);
       }
 
-      const isRetryable = lastError.retryable || retryableSet.has(lastError.status);
+      const isRetryable = lastError.serverRetryable ?? (lastError.retryable || retryableSet.has(lastError.status));
       if (!isRetryable || attempt >= maxRetries) throw lastError;
 
       const delay = 1000 * (2 ** attempt); // 1s, 2s, 4s
@@ -525,7 +528,7 @@ export async function streamTripPlan(tripData, onEvent, signal) {
     if (!streamCompleted) throw new Error("Trip stream interrupted before the itinerary completed. Please retry or edit your trip.");
     return result;
   } catch (err) {
-    if (err.name === "AbortError" || err.status === 429 || err.isStreamError || result.trip || result.routePlan || result.tripPlan) throw err;
+    if (err.name === "AbortError" || err.status === 429 || err.serverRetryable === false || err.isStreamError || result.trip || result.routePlan || result.tripPlan) throw err;
 
     // Fallback only for transport failure before an itinerary has started.
     console.warn("SSE stream failed, falling back to bundle:", err.message);

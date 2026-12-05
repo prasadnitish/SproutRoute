@@ -275,7 +275,14 @@ export function createCostControl({
     }
   }
 
-  function denial(items, rows, kind, t) {
+  const humanCheckRequired = {
+    code: "HUMAN_CHECK_REQUIRED",
+    message: "Please complete the quick check that you're not a bot, then try again.",
+    category: "human_check",
+    retryable: true,
+  };
+
+  function denial(items, rows, kind, t, canVerifyInBrowser) {
     const deniedRoles = new Set(items.filter((item) => rows.some((r) => r.denied && r.bucket === item.bucket && r.period === item.period)).map((i) => i.role));
     if (deniedRoles.size === 0) return null;
     const category = KINDS[kind];
@@ -294,6 +301,9 @@ export function createCostControl({
     if (deniedRoles.has("ip-day")) {
       const limit = config.limits.ip[category].day;
       return quota("IP_DAILY_LIMIT", limit, nextUtcDay(t), `This network has used today's ${limit} free ${noun}. They reset at midnight UTC.`);
+    }
+    if (canVerifyInBrowser && deniedRoles.size === 1 && deniedRoles.has("global-unverified")) {
+      return { status: 403, body: humanCheckRequired };
     }
     const resetAt = nextUtcDay(t);
     if (deniedRoles.has("global-extract")) {
@@ -339,13 +349,7 @@ export function createCostControl({
         if (checking && humanCheck.required && !humanPass) {
           logger.warn("cost-control:human-check-required", { kind, reason: identity.reason });
           res.locals.costControlRejected = true;
-          return res.status(403).json({
-            code: "HUMAN_CHECK_REQUIRED",
-            message: "Please complete the quick check that you're not a bot, then try again.",
-            category: "human_check",
-            retryable: true,
-            requestId: req.reqId,
-          });
+          return res.status(403).json({ ...humanCheckRequired, requestId: req.reqId });
         }
         let items = buildItems(kind, identity, req, t, humanPass);
         let result = await store.consume(items, identity.type === "device"
@@ -365,7 +369,11 @@ export function createCostControl({
           logger.info("cost-control:ios-unsigned", { kind });
         }
         checkSpend(items, result.rows, t);
-        rejection = denial(items, result.rows, kind, t);
+        // Use the website's existing Turnstile retry when its guest-only budget is depleted.
+        // A verified retry still uses the normal network, verified-web and global limits.
+        const canVerifyInBrowser = checking && !humanPass && ["parse", "plan"].includes(kind) &&
+          ["cors", "same-origin"].includes(req.get("sec-fetch-mode"));
+        rejection = denial(items, result.rows, kind, t, canVerifyInBrowser);
         if (rejection) {
           logger.warn("cost-control:rejected", { kind, identity: identity.type, code: rejection.body.code });
         }
@@ -374,7 +382,9 @@ export function createCostControl({
       }
       if (!rejection) return next();
       res.locals.costControlRejected = true;
-      res.setHeader("Retry-After", String(Math.max(1, Math.ceil((Date.parse(rejection.resetAt) - now()) / 1000))));
+      if (rejection.resetAt) {
+        res.setHeader("Retry-After", String(Math.max(1, Math.ceil((Date.parse(rejection.resetAt) - now()) / 1000))));
+      }
       return res.status(rejection.status).json({ ...rejection.body, requestId: req.reqId });
     };
   }

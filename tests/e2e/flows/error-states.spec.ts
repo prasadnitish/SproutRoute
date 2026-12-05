@@ -66,3 +66,24 @@ test.describe("Error States", () => {
     await expect(page.locator("body")).not.toContainText("TypeError");
   });
 });
+
+test("daily planning capacity is displayed without trying the fallback planner", async ({ page }) => {
+  await mockAllApis(page);
+  await overrideSSE(page, {
+    status: 503,
+    errorJson: {
+      code: "DAILY_CAPACITY_REACHED",
+      message: "SproutRoute has reached today's planning capacity. Please try again tomorrow.",
+      retryable: false,
+    },
+  });
+  let fallbackRequests = 0;
+  page.on("request", request => {
+    if (request.url().endsWith("/trip/bundle")) fallbackRequests++;
+  });
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Describe your family trip" }).fill("Beach vacation in Maui");
+  await page.getByRole("button", { name: /plan it/i }).click();
+  await expect(page.getByText(/reached today's planning capacity/i)).toBeVisible();
+  expect(fallbackRequests).toBe(0);
+});

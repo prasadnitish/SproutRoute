@@ -590,3 +590,21 @@ test("a denied extraction does not use up the global daily cap", async () => {
   assert.equal((await run(ctx.cc, "extract", mockReq())).res.statusCode, 503);
   assert.equal((await run(ctx.cc, "places", mockReq())).passed, true); // 3.5 + 3.5 = 7 fits exactly
 });
+
+test("web planner offers the existing human check when only the unverified budget is exhausted", async () => {
+  const ctx = setup({ env: { UNVERIFIED_DAILY_CAP_USD: "0" }, humanCheck: fakeHumanCheck() });
+  const browser = { headers: { "sec-fetch-mode": "cors" } };
+  const blocked = await run(ctx.cc, "plan", mockReq(browser));
+  assert.equal(blocked.res.statusCode, 403);
+  assert.equal(blocked.res.body.code, "HUMAN_CHECK_REQUIRED");
+  assert.equal((await run(ctx.cc, "plan", withPass(browser))).passed, true);
+  const script = await run(ctx.cc, "plan", mockReq());
+  assert.equal(script.res.body.code, "DAILY_CAPACITY_REACHED");
+});
+
+test("web planner keeps the capacity response when the overall budget is exhausted", async () => {
+  const ctx = setup({ env: { UNVERIFIED_DAILY_CAP_USD: "0", DAILY_SPEND_CAP_USD: "0" }, humanCheck: fakeHumanCheck() });
+  const response = await run(ctx.cc, "plan", mockReq({ headers: { "sec-fetch-mode": "cors" } }));
+  assert.equal(response.res.statusCode, 503);
+  assert.equal(response.res.body.code, "DAILY_CAPACITY_REACHED");
+});
