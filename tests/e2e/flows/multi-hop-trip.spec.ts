@@ -46,7 +46,7 @@ const routePlan = {
   ],
 };
 
-function routeSseBody() {
+function routeSseBody(withSchedule = false) {
   const trip = {
     destination: "Europe multi-city trip",
     startDate: "2026-06-01",
@@ -79,12 +79,19 @@ function routeSseBody() {
     berlin: { summary: "Sunny", forecast: [{ date: "2026-06-03", high: 72, condition: "Sunny" }] },
   };
 
+  const daysFor = (stop, name) => withSchedule ? Array.from(
+    { length: stop.dayEnd - stop.dayStart + 1 },
+    (_, index) => ({
+      routeDay: stop.dayStart + index, stopId: stop.id,
+      scheduled: [{ id: name, name, status: "scheduled" }],
+    }),
+  ) : undefined;
   return [
     `event: route\ndata: ${JSON.stringify({ routePlan, trip })}\n`,
     `event: stop-weather\ndata: ${JSON.stringify({ stop: routePlan.stops[0], weather: stopWeather.amsterdam })}\n`,
-    `event: stop-itinerary\ndata: ${JSON.stringify({ stop: routePlan.stops[0], tripPlan: amsterdamPlan })}\n`,
+    `event: stop-itinerary\ndata: ${JSON.stringify({ stop: routePlan.stops[0], tripPlan: amsterdamPlan, scheduledItinerary: daysFor(routePlan.stops[0], "Amsterdam Museum") })}\n`,
     `event: stop-weather\ndata: ${JSON.stringify({ stop: routePlan.stops[1], weather: stopWeather.berlin })}\n`,
-    `event: stop-itinerary\ndata: ${JSON.stringify({ stop: routePlan.stops[1], tripPlan: berlinPlan })}\n`,
+    `event: stop-itinerary\ndata: ${JSON.stringify({ stop: routePlan.stops[1], tripPlan: berlinPlan, scheduledItinerary: daysFor(routePlan.stops[1], "Berlin Wall Memorial") })}\n`,
     `event: done\ndata: ${JSON.stringify({ trip, routePlan, stopWeather, stopItineraries: { amsterdam: amsterdamPlan, berlin: berlinPlan }, tripPlan: mergedPlan })}\n`,
   ].join("\n");
 }
@@ -113,11 +120,13 @@ test("multi-hop trip shows route review before streaming route-aware results", a
       }),
     }),
   );
+  let streams = 0;
+  page.on("request", request => { if (request.url().endsWith("/trip/stream")) streams++; });
   await page.route("**/api/v1/trip/stream", (route) =>
     route.fulfill({
       status: 200,
       contentType: "text/event-stream",
-      body: routeSseBody(),
+      body: routeSseBody(true),
     }),
   );
 
@@ -135,6 +144,16 @@ test("multi-hop trip shows route review before streaming route-aware results", a
   await expect(page.getByRole("heading", { name: /Amsterdam to Berlin/i })).toBeVisible({ timeout: 10000 });
   await expect(page.getByText("Amsterdam Museum").first()).toBeVisible();
   await expect(page.getByText("Berlin").first()).toBeVisible();
+  const savedTrip = () => page.evaluate(() => JSON.parse(localStorage.getItem("sproutroute_trip") || "{}").value);
+  await expect.poll(async () => Object.keys((await savedTrip())?.safetyData?.byStop || {}).length).toBe(2);
+  const tripId = (await savedTrip())._accountTripId;
+  await page.getByRole("button", { name: "Back to input" }).click();
+  await page.locator("textarea").fill("Europe trip with best friend cover Amsterdam and Berlin in 5 days");
+  await page.getByRole("button", { name: /plan it/i }).click();
+  await expect(page.getByRole("heading", { name: /Amsterdam to Berlin/i })).toBeVisible({ timeout: 5000 });
+  expect(await page.evaluate(() => history.state.tripId)).toBe(tripId);
+  expect(streams).toBe(1);
+
 });
 
 test("route results day map locates the named attraction in its route city without coordinates", async ({ page }) => {

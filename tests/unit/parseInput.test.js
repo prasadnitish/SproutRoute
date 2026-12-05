@@ -432,3 +432,15 @@ describe("parseInput", () => {
     assert.equal(result.endDate, "2026-12-31");
   });
 });
+
+it("keeps Seattle and Vancouver when the model labels the trip United States", async () => {
+  const result = await parseInput("June 12 and 13 in Seattle, Washington, USA, then June 14 and 15 in Vancouver, Canada by train.", {
+    callAI: async () => JSON.stringify({
+      destination: "United States", tripShape: "multi_stop", startDate: "2027-06-12", endDate: "2027-06-15",
+      stops: [{ name: "Seattle", countryCode: "US" }, { name: "Vancouver", countryCode: "CA" }],
+    }),
+  });
+  assert.equal(result.tripShape, "multi_stop");
+  assert.deepEqual(result.stops.map(stop => [stop.name, stop.countryCode]), [["Seattle", "US"], ["Vancouver", "CA"]]);
+  assert.deepEqual(result.transportPreferences, ["train"]);
+});

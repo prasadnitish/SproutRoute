@@ -338,3 +338,18 @@ test("scheduleItinerary keeps a nearby first stop at the start of the day when t
   assert.equal(stop.travelFromPreviousMinutes, 0);
   assert.equal(scheduled[0].warnings.some((w) => w.type === "day_trip"), false);
 });
+
+test("uses published hours when fitting a visit and flags excursions on city-only trips", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("first", "Long morning", "full day"),
+      makeActivity("museum", "Rijksmuseum"),
+      makeActivity("uji", "Nintendo Museum"),
+    ],
+    dailyItinerary: [{ day: "Day 1", activities: ["first", "museum", "uji"] }],
+  };
+  const [day] = scheduleItinerary(plan, {}, "2027-09-09", { cityOnly: true });
+  assert.ok(day.warnings.some(warning => warning.activity === "Nintendo Museum" && warning.type === "outside_city"));
+  assert.ok(!day.scheduled.some(activity => activity.name === "Rijksmuseum" && activity.scheduledEnd === "7:20 PM"));
+  assert.ok(day.warnings.some(warning => warning.activity === "Rijksmuseum" && warning.type === "closes_early"));
+});

@@ -317,6 +317,7 @@ export function sanitizeRouteIntent(input) {
   return {
     tripShape,
     routeOptimizationMode,
+    transportPreferences: input.transportPreferences?.[0] === "train" ? ["train"] : [],
     stops: tripShape === "single_destination" ? [] : stops,
     countryTour: tripShape === "country_tour" ? countryTour : null,
   };

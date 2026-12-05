@@ -2009,6 +2009,7 @@ export function createApp(deps = {}) {
         activities: safeActivities, children, pets, foodPreferences,
         plannerSummary: planningContext.plannerSummary,
         cachedAttractions,
+        cityOnly: req.body?.cityOnly === true,
       };
 
       // Small batches let attractions appear before the full trip is ready.
@@ -2030,7 +2031,7 @@ export function createApp(deps = {}) {
             let scheduled = null;
             try {
               const chunkStartDate = chunks[meta.chunk - 1]?.startDate || startDate;
-              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0, center: coords });
+              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0, center: coords, cachedAttractions, cityOnly: tripPayload.cityOnly });
             } catch (scheduleErr) {
               log.warn("stream:schedule-failed", { reqId, chunk: meta.chunk, ...errorFields(scheduleErr) });
             }

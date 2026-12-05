@@ -132,7 +132,8 @@ function detectKnownCountryIntent(text, parsed) {
   const matched = Object.entries(COUNTRY_TOUR_DEFAULTS)
     .sort(([a], [b]) => b.length - a.length)
     .find(([key, config]) => {
-    const countryMentioned = destination === key || input.match(new RegExp(`\\b${key}\\b`));
+    const countryMentioned = new RegExp(`(?:^|\\b(?:in|to|across|around|through|visit)\\s+)${key}(?=\\s|$)`).test(input)
+      || (destination === key && !input.includes(","));
     if (!countryMentioned) return false;
     return !config.stops.some((stop) => input.match(new RegExp(`\\b${stop.toLowerCase()}\\b`)));
   });
@@ -508,7 +509,14 @@ export async function parseInput(text, deps = {}) {
   let tripShape = parsedTripShape
     || (countryTour ? "country_tour" : stops.length > 1 ? "multi_stop" : "single_destination");
 
-  const countryIntent = detectKnownCountryIntent(text, parsed);
+  // A country in a city qualifier must never replace named stops.
+  const countryIntent = stops.length < 2 && detectKnownCountryIntent(text, parsed);
+  if (stops.length > 1 && (tripShape !== "country_tour" || stops.some(stop =>
+    stop.role === "must_visit" && text.toLowerCase().includes(stop.name.toLowerCase())))) {
+    tripShape = "multi_stop";
+    countryTour = null;
+    if (!destination) destination = stops.map(stop => stop.name).join(" to ");
+  }
   if (
     countryIntent
     && (!countryTour || stops.length < 2)
@@ -563,7 +571,10 @@ export async function parseInput(text, deps = {}) {
     pacePreference: VALID_PACES.has(parsed.pacePreference) ? parsed.pacePreference : "unknown",
     budgetSignals: normalizeStringArray(parsed.budgetSignals, 4),
     accommodationPreferences: normalizeStringArray(parsed.accommodationPreferences, 5),
-    transportPreferences: normalizeStringArray(parsed.transportPreferences, 5),
+    transportPreferences: /\b(?:by|via|travel(?:ing|ling)? by)\s+(?:the\s+)?(?:train|rail)\b/i.test(text)
+      ? ["train", ...normalizeStringArray(parsed.transportPreferences, 4).filter(mode => mode.toLowerCase() !== "train")]
+      : normalizeStringArray(parsed.transportPreferences, 5),
+    cityOnly: /\b(?:staying|stay)\s+only\s+in\b|\b(?:city limits|no day trips)\b/i.test(text),
     accessibilityNeeds: normalizeStringArray(parsed.accessibilityNeeds, 5),
     scheduleConstraints: normalizeStringArray(parsed.scheduleConstraints, 6),
     celebrationContext: typeof parsed.celebrationContext === "string" && parsed.celebrationContext.trim()

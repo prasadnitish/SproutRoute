@@ -128,3 +128,12 @@ test("explicit Optimize shortens transfers while preserving the first stop and e
     assert.ok(optimized.routeQuality.totalEstimatedTransitHours < kept.routeQuality.totalEstimatedTransitHours);
   }
 });
+
+test("keeps requested rail travel across borders", () => {
+  const route = allocateRoute({
+    tripShape: "multi_stop", startDate: "2027-09-06", endDate: "2027-09-09",
+    stops: [{ name: "Paris", countryCode: "FR" }, { name: "Brussels", countryCode: "BE" }, { name: "Amsterdam", countryCode: "NL" }],
+    transportPreferences: ["train"],
+  });
+  assert.deepEqual(route.transitLegs.map(leg => leg.mode), ["train", "train"]);
+});

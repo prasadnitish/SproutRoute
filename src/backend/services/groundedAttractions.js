@@ -99,7 +99,7 @@ export function ensureTrendingSlots(shortlist, pool, { maxResults = shortlist.le
   return [...kept, ...candidates.slice(0, need)].slice(0, maxResults);
 }
 
-function matchCandidate(name, candidates) {
+export function matchCandidate(name, candidates) {
   return candidates
     .map((row) => ({ row, score: nameScore(name, row.canonical_name) }))
     .filter((entry) => entry.score >= PLAN_MATCH_SCORE)

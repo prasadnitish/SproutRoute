@@ -259,10 +259,10 @@ function coordsForStop(stop) {
   return CITY_COORDS[String(stop?.name || "").trim().toLowerCase()] || null;
 }
 
-function distanceHours(from, to) {
+function distanceHours(from, to, mode = chooseTransitMode(from, to)) {
   const a = coordsForStop(from);
   const b = coordsForStop(to);
-  if (!a || !b) return chooseTransitMode(from, to) === "train" ? 3.5 : 2;
+  if (!a || !b) return mode === "train" ? 3.5 : 2;
   const toRad = (deg) => (deg * Math.PI) / 180;
   const earthMiles = 3958.8;
   const dLat = toRad(b.lat - a.lat);
@@ -270,7 +270,6 @@ function distanceHours(from, to) {
   const x = Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLon / 2) ** 2;
   const miles = earthMiles * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
-  const mode = chooseTransitMode(from, to);
   if (mode === "drive") return Math.max(0.5, miles / 55);
   return mode === "train" ? Math.max(0.5, miles / 95) : Math.max(2, miles / 450 + 2);
 }
@@ -311,7 +310,7 @@ function sameStopOrder(a = [], b = []) {
   return a.every((stop, index) => stop.name === b[index]?.name);
 }
 
-function buildAlternativeRoute(rawStops, warnings) {
+function buildAlternativeRoute(rawStops, warnings, requestedTransitMode) {
   if (rawStops.length < 3) return null;
   const optimized = optimizeFlexibleOrder(rawStops);
   if (sameStopOrder(rawStops, optimized)) return null;
@@ -325,12 +324,12 @@ function buildAlternativeRoute(rawStops, warnings) {
     stops: optimized.map((stop) => ({ ...stop })),
     transitLegs: optimized.slice(0, -1).map((stop, index) => {
       const next = optimized[index + 1];
-      const mode = chooseTransitMode(stop, next);
+      const mode = requestedTransitMode || chooseTransitMode(stop, next);
       return {
         fromStopId: stop.id,
         toStopId: next.id,
         mode,
-        estimatedHours: Number(distanceHours(stop, next).toFixed(1)),
+        estimatedHours: Number(distanceHours(stop, next, mode).toFixed(1)),
       };
     }),
     qualityDelta: {
@@ -355,6 +354,7 @@ function routeRationaleFor({ tripShape, optimizationMode, intent }) {
 }
 
 export function allocateRoute(intent) {
+  const requestedTransitMode = intent?.transportPreferences?.[0] === "train" ? "train" : null;
   const startDate = intent?.startDate;
   const endDate = intent?.endDate;
   const tripShape = intent?.tripShape === "country_tour" || intent?.tripShape === "multi_stop"
@@ -433,12 +433,12 @@ export function allocateRoute(intent) {
 
   const transitLegs = routeStops.slice(0, -1).map((stop, index) => {
     const next = routeStops[index + 1];
-    const mode = chooseTransitMode(stop, next);
+    const mode = requestedTransitMode || chooseTransitMode(stop, next);
     return {
       fromStopId: stop.id,
       toStopId: next.id,
       mode,
-      estimatedHours: Number(distanceHours(stop, next).toFixed(1)),
+      estimatedHours: Number(distanceHours(stop, next, mode).toFixed(1)),
       ...(mode === "flight" ? { warning: "Flight time excludes airport transfer and security." } : {}),
     };
   });
@@ -467,7 +467,7 @@ export function allocateRoute(intent) {
     : tripShape === "country_tour" || optimizationMode === "recommended"
       ? "medium"
       : "high";
-  const alternativeRoute = optimizationMode === "user_order" ? buildAlternativeRoute(rawStops, warnings) : null;
+  const alternativeRoute = optimizationMode === "user_order" ? buildAlternativeRoute(rawStops, warnings, requestedTransitMode) : null;
 
   return {
     tripShape,

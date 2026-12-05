@@ -184,6 +184,7 @@ export async function planRouteStops({
             routePlan,
             routeStop: enrichedStop,
             center: enrichedStop,
+            cachedAttractions,
           });
         } catch (scheduleErr) {
           log.warn("multi-stop:schedule-failed", { chunk: meta?.chunk, ...errorFields(scheduleErr) });
@@ -211,6 +212,7 @@ export async function planRouteStops({
           routePlan,
           routeStop: enrichedStop,
           center: enrichedStop,
+            cachedAttractions,
         }),
       );
     } catch {

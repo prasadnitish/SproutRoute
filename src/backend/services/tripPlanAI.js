@@ -634,14 +634,14 @@ export async function generateTripPlan(tripData, weatherForecast, deps = {}) {
   const {
     destination: rawDestination, startDate, endDate, activities: rawActivities,
     children = [], tripType = null, countryCode = "US", foodPreferences = null,
-    pets = [], plannerSummary = "", cachedAttractions = [], routeStop = null, routePlan = null, _continuationContext = "",
+    pets = [], plannerSummary = "", cachedAttractions = [], cityOnly = false, routeStop = null, routePlan = null, _continuationContext = "",
   } = tripData;
   if (deps.requireVerifiedPool && !cachedAttractions.length) throw new Error("Verified places unavailable for this trip segment");
   const expectedDays = inclusiveDayCount(startDate, endDate);
   const maxActivities = Math.max(expectedDays * 6, 10);
   const destination = sanitizeDestination(rawDestination);
   const activities = sanitizeActivities(rawActivities);
-  const options = { tripType, countryCode, foodPreferences, pets, plannerSummary, cachedAttractions, routeStop, routePlan, continuationContext: _continuationContext };
+  const options = { tripType, countryCode, foodPreferences, pets, plannerSummary, cachedAttractions, cityOnly, routeStop, routePlan, continuationContext: _continuationContext };
   const primaryPrompt = buildTripPlanPrompt(destination, startDate, endDate, activities, children, weatherForecast, options);
   const configuredTimeout = Number(process.env.AI_TRIP_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? Math.min(configuredTimeout, 180_000) : 150_000;
@@ -907,6 +907,7 @@ export function buildTripPlanPrompt(
     pets = [],
     plannerSummary = "",
     cachedAttractions = [],
+    cityOnly = false,
     routeStop = null,
     routePlan = null,
     continuationContext = "",
@@ -1066,6 +1067,7 @@ Generate a trip plan with the following structure:
 ${cruiseInstructions}
 ${internationalContext}
 ${routeStopContext}
+${cityOnly ? "Stay within the destination city's municipal limits. Do not include nearby towns, out-of-city attractions, or excursions that start outside the city." : ""}
 ${petContext}
 ${profileContext}
 ${attractionMemoryContext}

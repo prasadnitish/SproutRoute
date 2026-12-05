@@ -67,12 +67,22 @@ function compactPrefetchedAttractionsByStopId(raw) {
   );
 }
 
+function hasCompleteRoute(result) {
+  const stops = result?.routePlan?.stops;
+  const days = result?.scheduledItinerary;
+  return stops?.length > 1 && days?.length === result.routePlan.totalDays &&
+    days.every((day, index) => day.routeDay === index + 1 &&
+      day.scheduled?.some(activity => !activity.isMeal && activity.status !== "closed")) &&
+    stops.every(stop => result.stopWeather?.[stop.id] && result.stopItineraries?.[stop.id]);
+}
+
 const REPEAT_TRIP_WINDOW_MS = 10 * 60_000;
 
 export function useTrip(owner) {
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
   const generatedCache = useRef(null);
+  const pendingRouteRepeat = useRef(null);
   const [screen, setScreen] = useState("input"); // "input" | "generating" | "results"
   const [tripInput, setTripInput] = useState("");
   const [parsedInput, setParsedInput] = useState(null);
@@ -177,20 +187,25 @@ export function useTrip(owner) {
     const ownerAtSubmit = ownerRef.current;
     const repeatKey = JSON.stringify([text, lat, lon, savedProfile, clientDate]);
     const cached = generatedCache.current;
-    // Reopen this tab's current result. Local edits, prompted choices and
+    const routeStops = tripData?.routePlan?.stops;
+    const hasSafety = data => routeStops?.length
+      ? routeStops.every(stop => data?.byStop?.[stop.id])
+      : Boolean(data);
+    // Reopen this tab's current result. Local itinerary edits, unconfirmed choices and
     // unfinished background requests must never silently become a new plan.
     if (ownerAtSubmit !== undefined && cached?.owner === ownerAtSubmit &&
         cached.repeatKey === repeatKey && Date.now() < cached.expiresAt &&
         cached.id === tripData?._accountTripId && tripData._complete && !tripData._generatedItinerary &&
-        tripData.scheduledItinerary?.length && tripData.weather && !error &&
+        tripData.scheduledItinerary?.length && (tripData.weather || hasCompleteRoute(tripData)) && !error &&
         progress.packing === "done" && packingList && !packingError &&
-        progress.safety === "done" && safetyData &&
-        (!shouldFetchCarSeat(tripData.parsed) || carSeatData) &&
-        (!tripData.parsed.pets?.length || petSafetyData)) {
+        progress.safety === "done" && hasSafety(safetyData) &&
+        (!shouldFetchCarSeat(tripData.parsed) || hasSafety(carSeatData)) &&
+        (!tripData.parsed.pets?.length || hasSafety(petSafetyData))) {
       setScreenWithHistory("results", cached.id);
       return;
     }
     generatedCache.current = null;
+    pendingRouteRepeat.current = null;
     // Abort any in-flight background fetches from a previous submission
     if (abortRef.current) abortRef.current.abort();
     abortRef.current = new AbortController();
@@ -261,6 +276,7 @@ export function useTrip(owner) {
     }
 
     if (["multi_stop", "country_tour"].includes(parsed.tripShape)) {
+      pendingRouteRepeat.current = { parsed, repeatKey };
       markStep("weather", "idle");
       startRouteAttractionPrefetch(parsed, abortRef.current?.signal);
       return;
@@ -311,9 +327,11 @@ export function useTrip(owner) {
       countryTour: routeDraft.countryTour !== undefined ? routeDraft.countryTour : parsedInput.countryTour || null,
       prefetchedAttractionsByStopId: compactPrefetchedAttractionsByStopId(selectedIdeas),
     };
+    const pending = pendingRouteRepeat.current;
+    pendingRouteRepeat.current = null;
     setParsedInput(updated);
     try {
-      await generateTrip(updated);
+      await generateTrip(updated, pending?.parsed === parsedInput ? pending.repeatKey : undefined);
     } catch (err) {
       if (err.name === "AbortError") return;
       setError(err.message || "Something went wrong");
@@ -344,6 +362,7 @@ export function useTrip(owner) {
       budgetSignals: parsed.budgetSignals || [],
       accommodationPreferences: parsed.accommodationPreferences || [],
       transportPreferences: parsed.transportPreferences || [],
+      cityOnly: parsed.cityOnly === true,
       accessibilityNeeds: parsed.accessibilityNeeds || [],
       scheduleConstraints: parsed.scheduleConstraints || [],
       celebrationContext: parsed.celebrationContext || null,
@@ -507,7 +526,9 @@ export function useTrip(owner) {
           finishedEntry.current = { id: tripId, owner: generationOwner };
           generatedCache.current = {
             id: tripId, owner: generationOwner,
-            repeatKey: result._totalChunks && result._receivedChunks === result._totalChunks ? repeatKey : undefined,
+            repeatKey: (result.routePlan
+              ? hasCompleteRoute(result)
+              : result._totalChunks && result._receivedChunks === result._totalChunks) ? repeatKey : undefined,
             expiresAt: Date.now() + REPEAT_TRIP_WINDOW_MS,
           };
           const key = plannerKey(STORAGE_KEYS.trip, generationOwner);

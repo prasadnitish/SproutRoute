@@ -4,6 +4,7 @@
 // Input:  raw AI dailyItinerary + suggestedActivities + enriched Places data
 // Output: scheduledItinerary with actual times, travel gaps, conflict warnings
 
+import { matchCandidate, parseDayHours } from "./groundedAttractions.js";
 import { log } from "../utils/logger.js";
 import { classifyActivityConstraint } from "./activityKnowledgeBase.js";
 
@@ -100,6 +101,33 @@ function getOpeningHoursForDay(weekdayDescriptions, dayOfWeek) {
   const closeTime = parseAmPm(timeMatch[2]);
 
   return { isOpen: true, open: openTime, close: closeTime };
+}
+
+// Published regular hours, checked 2026-12-05. Use verified place data when available.
+const PUBLISHED_HOURS = new Map([
+  ["atomium", "10:00 AM – 6:00 PM"], // atomium.be/atomium-opening_hours?lang=en
+  ["rijksmuseum", "9:00 AM – 5:00 PM"], // rijksmuseum.nl/en/visit/practical-info/opening-hours-and-prices
+]);
+const OUTSIDE_KYOTO_CITY = /\b(?:nintendo museum|hozuga?wa river (?:boat|cruise)|hozu river (?:boat|cruise))\b/i;
+
+function activityHours(name, enriched, dayOfWeek, candidates) {
+  const openingHours = enriched?.openingHours
+    || matchCandidate(name, candidates || [])?.opening_hours?.weekdayDescriptions;
+  const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dayOfWeek];
+  const line = openingHours?.find(entry => entry.startsWith(weekday));
+  const fallback = PUBLISHED_HOURS.get(name.toLowerCase());
+  return (line && parseDayHours(line)) || (fallback ? parseDayHours(fallback) : null);
+}
+
+function findOpenSlot(intervals, start, duration) {
+  if (!intervals) return { start, end: start + duration, openingHours: null };
+  for (const [open, close] of intervals) {
+    const actualStart = Math.max(start, open);
+    if (actualStart + duration <= close) {
+      return { start: actualStart, end: actualStart + duration, openingHours: `${formatTime(open)} - ${formatTime(close)}` };
+    }
+  }
+  return null;
 }
 
 function parseAmPm(timeStr) {
@@ -350,7 +378,7 @@ function buildMealCard(mealType, mealData, enrichedMap, fallbackName, dayOfWeek 
   // Check enriched opening hours — don't schedule before restaurant opens
   if (enriched?.openingHours && dayOfWeek !== null) {
     const hours = getOpeningHoursForDay(enriched.openingHours, dayOfWeek);
-    if (hours && !hours.isOpen) {
+    if (hours?.length === 0) {
       warning = `${name} is closed on this day`;
     } else if (hours?.open && hours.open > startTime) {
       // Restaurant opens later than default slot — shift to opening time
@@ -510,11 +538,12 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    // Check opening hours
-    let hours = null;
-    if (enriched?.openingHours && dayOfWeek !== null) {
-      hours = getOpeningHoursForDay(enriched.openingHours, dayOfWeek);
+    if (options.cityOnly && OUTSIDE_KYOTO_CITY.test(name)) {
+      warnings.push({ activity: name, type: "outside_city", message: `${name} requires travel outside Kyoto city.` });
+      continue;
     }
+
+    const hours = activityHours(name, enriched, dayOfWeek, options.cachedAttractions);
 
     const travelFromPreviousMinutes = previousTravelActivity
       ? estimateTravelMinutes(previousTravelActivity, { activity, enriched })
@@ -532,7 +561,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
     // Determine start time
     let startTime = currentTime + travelFromPreviousMinutes;
 
-    if (hours && !hours.isOpen) {
+    if (hours?.length === 0) {
       warnings.push({
         activity: name,
         type: "closed",
@@ -559,10 +588,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    // If place opens later than our current time, wait
-    if (hours?.open && hours.open > startTime) {
-      startTime = hours.open;
-    }
+    if (hours?.length) startTime = Math.max(startTime, hours[0][0]);
 
     // ── Insert dinner when crossing 7 PM (1260 min) ──
     if (!dinnerInserted && startTime >= 1140) {
@@ -576,7 +602,13 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
 
     if (startTime >= maxActivityEndTime) break;
 
-    const endTime = startTime + duration;
+    const slot = findOpenSlot(hours, startTime, duration);
+    if (!slot) {
+      warnings.push({ activity: name, type: "closes_early", message: `${name} could not fit within its opening hours.` });
+      continue;
+    }
+    startTime = slot.start;
+    const endTime = slot.end;
     if (endTime > maxActivityEndTime) {
       const message = `${name} needs ${Math.round(duration / 60)} hours and would run past ${formatTime(maxActivityEndTime)}. Move it earlier or give it its own day.`;
       warnings.push({ activity: name, type: "too_late", message });
@@ -590,13 +622,6 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    // Check if activity runs past closing time
-    let closeWarning = null;
-    if (hours?.close && endTime > hours.close) {
-      closeWarning = `Closes at ${formatTime(hours.close)} — plan to arrive by ${formatTime(hours.close - duration)}`;
-      warnings.push({ activity: name, type: "closes_early", message: closeWarning });
-    }
-
     scheduled.push(buildScheduledActivity(activity, {
       name,
       enriched,
@@ -604,8 +629,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       startTime,
       endTime,
       travelFromPreviousMinutes,
-      closeWarning,
-      openingHours: hours?.open ? `${formatTime(hours.open)} - ${formatTime(hours.close)}` : null,
+      openingHours: slot.openingHours,
     }));
 
     // Track this activity as used for cross-day dedup
@@ -627,13 +651,12 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       ? estimateTravelMinutes(previousTravelActivity, { activity: duplicate.activity, enriched: duplicate.enriched })
       : travelFromCenterMinutes(duplicate.activity, duplicate.enriched, options.center);
     let startTime = currentTime + travelFromPreviousMinutes;
-    if (duplicate.hours?.open && duplicate.hours.open > startTime) {
-      startTime = duplicate.hours.open;
-    }
-
     if (startTime >= maxActivityEndTime) break;
 
-    const endTime = startTime + duplicate.duration;
+    const slot = findOpenSlot(duplicate.hours, startTime, duplicate.duration);
+    if (!slot) continue;
+    startTime = slot.start;
+    const endTime = slot.end;
     if (endTime > maxActivityEndTime) {
       warnings.push({
         activity: duplicate.name,
@@ -652,7 +675,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       endTime,
       travelFromPreviousMinutes,
       closeWarning: repeatWarning,
-      openingHours: duplicate.hours?.open ? `${formatTime(duplicate.hours.open)} - ${formatTime(duplicate.hours.close)}` : null,
+      openingHours: slot.openingHours,
       repeatAcrossTrip: true,
     }));
 
