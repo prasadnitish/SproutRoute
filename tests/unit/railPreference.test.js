@@ -49,4 +49,6 @@ test("a rail word the traveler rules out is not a request for trains", () => {
   ]) assert.equal(textAsksForRail(text), false, text);
   assert.equal(textAsksForRail("We don't want to fly, so we will take the train"), true);
   assert.equal(textAsksForRail("Travel by train with no stroller"), true);
+  assert.equal(textAsksForRail("Two adults with no children traveling by train from Seattle to Vancouver"), true);
+  assert.equal(textAsksForRail("We'd rather not travel by train"), false);
 });
