@@ -59,7 +59,7 @@ function verifyVisit(item, date, testCase) {
       `${date}: ${item.name} is outside independently checked operating or admission hours`);
   }
   if (testCase.name === 'kyoto') {
-    assert.doesNotMatch(name, /nintendo museum|hozuga?wa river|hozu river (?:boat|cruise)|byodo-in/i,
+    assert.doesNotMatch(name, /nintendo museum|hozuga?wa river|hozu river (?:boat|cruise)|byodo-?in|\buji\b|kameoka/i,
       `${date}: ${item.name} is outside Kyoto city`);
   }
 }

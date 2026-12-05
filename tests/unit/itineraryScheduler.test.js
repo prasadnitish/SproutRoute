@@ -382,3 +382,117 @@ test("a rail arrival day reserves the estimated transfer before sightseeing", ()
   assert.equal(arrival.scheduled[0].scheduledStart, "12:30 PM");
   assert.equal(followingDay.scheduled[0].scheduledStart, "9:00 AM");
 });
+
+// NIT-303: a venue with known hours was compared against an undefined opening time, so every such venue
+// fell out as "could not fit" and the day kept only stops without hours, ending after closing time.
+test("schedules a venue with published hours inside its opening window", () => {
+  const plan = {
+    suggestedActivities: [makeActivity("museum", "Rijksmuseum"), makeActivity("walk", "Jordaan walk", "1 hour")],
+    dailyItinerary: [{ day: "Day 1", activities: ["museum", "walk"] }],
+  };
+  const [day] = scheduleItinerary(plan, {}, "2027-09-08");
+  const museum = day.scheduled.find(activity => activity.name === "Rijksmuseum");
+  assert.ok(museum, `Rijksmuseum was dropped: ${JSON.stringify(day.warnings)}`);
+  assert.equal(museum.scheduledStart, "9:00 AM");
+  assert.equal(museum.scheduledEnd, "11:00 AM");
+  assert.equal(museum.openingHours, "9:00 AM - 5:00 PM");
+  assert.equal(day.warnings.some(warning => warning.type === "closes_early"), false);
+});
+
+test("waits for a verified venue to open and never ends a visit after it closes", () => {
+  const candidates = [{
+    canonical_name: "Fushimi Inari Taisha Museum",
+    opening_hours: { weekdayDescriptions: ["Monday: 10:00 AM – 4:00 PM", "Tuesday: 10:00 AM – 4:00 PM"] },
+  }];
+  const plan = {
+    suggestedActivities: [makeActivity("museum", "Fushimi Inari Taisha Museum", "2 hours"), makeActivity("late", "Long visit", "3 hours")],
+    dailyItinerary: [{ day: "Day 1", activities: ["museum"] }, { day: "Day 2", activities: ["late", "museum"] }],
+  };
+  const [monday, tuesday] = scheduleItinerary(plan, {}, "2027-10-04", { cachedAttractions: candidates });
+  const visit = monday.scheduled.find(activity => activity.id === "museum");
+  assert.equal(visit?.scheduledStart, "10:00 AM");
+  assert.equal(visit?.scheduledEnd, "12:00 PM");
+  const minutes = value => { const [, h, m, period] = value.match(/(\d+):(\d+) (AM|PM)/); return (+h % 12) * 60 + (period === "PM" ? 720 : 0) + +m; };
+  for (const activity of tuesday.scheduled.filter(item => item.id === "museum" && item.scheduledEnd)) {
+    assert.ok(minutes(activity.scheduledEnd) <= 16 * 60, `${activity.name} ends at ${activity.scheduledEnd}, after 4:00 PM`);
+  }
+});
+
+test("a dinner spot with opening hours gets a card instead of crashing the day", () => {
+  const plan = {
+    suggestedActivities: [makeActivity("walk", "Jordaan walk", "1 hour")],
+    dailyItinerary: [{ day: "Day 1", activities: ["walk"], meals: { dinner: { name: "Cafe X" } } }],
+  };
+  const enriched = { "Cafe X": { openingHours: ["Wednesday: 5:00 PM – 10:00 PM"] } };
+  const [day] = scheduleItinerary(plan, enriched, "2027-09-08");
+  const dinner = day.scheduled.find(activity => activity.isMeal);
+  assert.equal(dinner?.name, "Cafe X");
+  assert.equal(dinner?.openingHours, "5:00 PM - 10:00 PM");
+  assert.equal(dinner?.warning, null);
+});
+
+test("a dinner spot closed that day is flagged", () => {
+  const plan = {
+    suggestedActivities: [makeActivity("walk", "Jordaan walk", "1 hour")],
+    dailyItinerary: [{ day: "Day 1", activities: ["walk"], meals: { dinner: { name: "Cafe X" } } }],
+  };
+  const [day] = scheduleItinerary(plan, { "Cafe X": { openingHours: ["Wednesday: Closed"] } }, "2027-09-08");
+  assert.match(day.scheduled.find(activity => activity.isMeal)?.warning || "", /closed/);
+});
+
+test("a city-only trip drops Uji and Kameoka excursions and names the city in the warning", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("gold", "Kinkaku-ji", "1.5 hours"),
+      makeActivity("uji", "Byodo-in Temple", "2 hours"),
+      makeActivity("tea", "Uji matcha tasting", "1 hour"),
+      makeActivity("boat", "Hozugawa River Boat Ride from Kameoka", "2 hours"),
+    ],
+    dailyItinerary: [{ day: "Day 1", activities: ["gold", "uji", "tea", "boat"] }],
+  };
+  const [day] = scheduleItinerary(plan, {}, "2027-10-05", { cityOnly: true, destination: "Kyoto, Japan" });
+  assert.deepEqual(day.scheduled.filter(activity => !activity.isMeal).map(activity => activity.id), ["gold"]);
+  const outside = day.warnings.filter(warning => warning.type === "outside_city");
+  assert.equal(outside.length, 3);
+  assert.ok(outside.every(warning => /outside Kyoto\b/.test(warning.message)), JSON.stringify(outside));
+});
+
+test("a city-only trip to Uji keeps Uji's own sights", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("uji", "Byodo-in Temple", "2 hours"),
+      makeActivity("bridge", "Uji Bridge", "1 hour"),
+    ],
+    dailyItinerary: [{ day: "Day 1", activities: ["uji", "bridge"] }],
+  };
+  const [day] = scheduleItinerary(plan, {}, "2027-10-05", { cityOnly: true, destination: "Uji, Kyoto Prefecture, Japan" });
+  assert.deepEqual(day.scheduled.filter(activity => !activity.isMeal).map(activity => activity.id), ["uji", "bridge"]);
+  assert.equal(day.warnings.some(warning => warning.type === "outside_city"), false);
+});
+
+// NIT-316 (PQ-1): day notes are written before scheduling, so a San Diego Day 1 note named stops that ended up on
+// other days. A note sentence that names a known stop missing from that day is dropped.
+test("a day note never names a stop that is not on that day", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("cab", "Cabrillo National Monument", "2 hours"),
+      makeActivity("beach", "Coronado Beach", "2 hours"),
+      makeActivity("museum", "New Children's Museum", "2 hours"),
+      makeActivity("park", "Nate's Point Dog Park", "1 hour"),
+    ],
+    dailyItinerary: [
+      {
+        day: "Day 1",
+        activities: ["cab", "beach"],
+        notes: "Start early at Cabrillo for the tide pools. Nate's Point Dog Park is a good break for the dog. Pack sunscreen.",
+      },
+      { day: "Day 2", activities: ["museum", "park"], notes: "The New Children's Museum is best before lunch." },
+    ],
+  };
+  const candidates = [{ canonical_name: "Camp Bow Wow" }];
+  const [day1, day2] = scheduleItinerary(plan, {}, "2027-03-15", { cachedAttractions: candidates });
+  assert.equal(day1.notes, "Start early at Cabrillo for the tide pools. Pack sunscreen.");
+  assert.equal(day2.notes, "The New Children's Museum is best before lunch.");
+  const [boarding] = scheduleItinerary({ ...plan, dailyItinerary: [{ ...plan.dailyItinerary[0], notes: "Camp Bow Wow can board the dog." }] }, {}, "2027-03-15", { cachedAttractions: candidates });
+  assert.equal(boarding.notes, "");
+});

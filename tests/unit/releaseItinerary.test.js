@@ -61,3 +61,18 @@ test('release gate fails if a repeat makes any planning request or changes trip 
   assert.throws(() => assertRepeat(snapshot, snapshot, ['/api/v1/trip/stream']), /planning requests/);
   assert.throws(() => assertRepeat(snapshot, { ...snapshot, _accountTripId: 'new' }, []), /different trip/);
 });
+
+for (const excursion of ['Byodo-in', 'Uji matcha tasting', 'Kameoka onsen', 'Hozu River boat ride']) {
+  test(`release gate fails on a Kyoto-only plan that includes ${excursion}`, () => {
+    const testCase = cases[2];
+    const dates = ['2027-10-04', '2027-10-05', '2027-10-06'];
+    const snapshot = {
+      trip: { destination: 'Kyoto', countryCode: 'JP', startDate: dates[0], endDate: dates[2] },
+      routePlan: { stops: [] },
+      scheduledItinerary: dates.map((date, index) => ({
+        date, scheduled: [{ name: index === 1 ? excursion : 'Gion walk', scheduledStart: '10:00 AM', scheduledEnd: '11:00 AM' }],
+      })),
+    };
+    assert.throws(() => assertItinerary(testCase, snapshot), /outside Kyoto city/);
+  });
+}

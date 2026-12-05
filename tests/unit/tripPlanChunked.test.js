@@ -216,3 +216,49 @@ test("the first batch of a long trip is told the full length, so its overview co
   assert.match(calls[0]._continuationContext, /days 1-3 of a 5-day trip/);
   assert.match(calls[0]._continuationContext, /overview.*whole 5-day trip/i);
 });
+
+// NIT-10: later batches were told which places were used but nothing enforced it, so long trips repeated stops.
+test("a later batch does not repeat a stop from an earlier batch", async () => {
+  const pool = ["Space Needle", "Pike Place Market", "Chihuly Garden", "Museum of Flight", "Kerry Park", "Discovery Park", "Volunteer Park"]
+    .map(name => ({ canonical_name: name, category: "sightseeing" }));
+  const batches = [
+    [["Space Needle", "Pike Place Market"], ["Chihuly Garden"], ["Kerry Park"]],
+    // The model repeats two earlier stops, and one day holds only a repeat.
+    [["Pike Place Market", "Museum of Flight"], ["Space Needle"], ["Discovery Park"]],
+  ];
+  let call = 0;
+  const generateTripPlanFn = async () => {
+    const days = batches[call++];
+    const names = [...new Set(days.flat())];
+    return {
+      suggestedActivities: names.map((name, index) => ({ id: `a${index}`, name, category: "sightseeing", duration: "2 hours" })),
+      dailyItinerary: days.map((day, index) => ({ day: `Day ${index + 1}`, activities: day.map(name => `a${names.indexOf(name)}`) })),
+    };
+  };
+  const plan = await generateTripPlanChunked(
+    { destination: "Seattle", startDate: "2027-06-01", endDate: "2027-06-06", cachedAttractions: pool, children: [], activities: [] },
+    { forecast: [] }, () => {}, { generateTripPlanFn },
+  );
+  const byId = new Map(plan.suggestedActivities.map(activity => [activity.id, activity.name]));
+  const placed = plan.dailyItinerary.flatMap(day => day.activities.map(id => byId.get(id)));
+  assert.equal(new Set(placed).size, placed.length, `repeated stops: ${placed.join(", ")}`);
+  assert.ok(plan.dailyItinerary.every(day => day.activities.length > 0));
+});
+
+// NIT-16: sunset, naps and travel time were missing from the itinerary prompt.
+test("the itinerary prompt gives sunset times and asks for travel time between stops", () => {
+  const weather = { summary: "Mild", forecast: [{ name: "Saturday", high: 70, condition: "Sunny", precipitation: 0, sunset: "9:08 PM" }] };
+  const prompt = buildTripPlanPrompt("Seattle", "2027-06-12", "2027-06-12", [], [], weather);
+  assert.match(prompt.user, /Saturday: 70°F, Sunny, 0% rain chance, sunset 9:08 PM/);
+  assert.match(prompt.system, /sunset/i);
+  assert.match(prompt.system, /travel time/i);
+  assert.doesNotMatch(prompt.system, /\bnap\b/i);
+});
+
+test("the itinerary prompt keeps an afternoon nap window only when a child is under 4", () => {
+  const weather = { summary: "Mild", forecast: [] };
+  const toddler = buildTripPlanPrompt("Seattle", "2027-06-12", "2027-06-12", [], [{ age: 2 }], weather);
+  const schoolAge = buildTripPlanPrompt("Seattle", "2027-06-12", "2027-06-12", [], [{ age: 7 }], weather);
+  assert.match(toddler.system, /\bnap\b/i);
+  assert.doesNotMatch(schoolAge.system, /\bnap\b/i);
+});

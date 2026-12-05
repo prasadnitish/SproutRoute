@@ -119,7 +119,8 @@ const PUBLISHED_HOURS = new Map([
   ["marche des enfants rouges", marketHours], // paris.fr/lieux/marche-couvert-des-enfants-rouges-5461
   ["marche couvert des enfants rouges", marketHours],
 ]);
-const OUTSIDE_KYOTO_CITY = /\b(?:nintendo museum|hozuga?wa river (?:boat|cruise)|hozu river (?:boat|cruise))\b/i;
+// Excursions that leave Kyoto city (Uji, Kameoka). A backstop for city-only trips when the model ignores the rule.
+const OUTSIDE_KYOTO_CITY = /\b(?:nintendo museum|hozu(?:ga)?(?:wa)? river (?:boat|cruise)|byodo-?in|uji|kameoka)\b/i;
 
 function activityHours(name, enriched, dayOfWeek, candidates) {
   const openingHours = enriched?.openingHours
@@ -392,7 +393,7 @@ function buildMealCard(mealType, mealData, enrichedMap, fallbackName, dayOfWeek 
   // Check enriched opening hours — don't schedule before restaurant opens
   if (enriched?.openingHours && dayOfWeek !== null) {
     const hours = getOpeningHoursForDay(enriched.openingHours, dayOfWeek);
-    if (hours?.intervals.length === 0) {
+    if (!hours.isOpen) {
       warning = `${name} is closed on this day`;
     } else if (hours?.open && hours.open > startTime) {
       // Restaurant opens later than default slot — shift to opening time
@@ -493,6 +494,22 @@ function buildScheduledActivity(activity, {
   };
 }
 
+// Day notes are written with the plan, before scheduling moves or drops stops. Keep only sentences that do not
+// name a known stop (a planned activity or a shortlisted place) that is missing from this day.
+function notesForScheduledDay(notes, scheduled, suggestedActivities = [], candidates = []) {
+  if (typeof notes !== "string" || !notes.trim()) return notes;
+  const key = value => String(value || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[’‘]/g, "'").trim();
+  const onDay = new Set(scheduled.filter(item => item.scheduledStart).map(item => key(item.name)));
+  const elsewhere = [
+    ...(suggestedActivities || []).map(activity => activity?.name || activity?.title),
+    ...(Array.isArray(candidates) ? candidates : []).map(place => place?.canonical_name || place?.name),
+  ].map(key).filter(name => name.length >= 5 && !onDay.has(name))
+    .map(name => new RegExp(`(?:^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "u"));
+  const sentences = notes.split(/(?<=[.!?])\s+/);
+  const kept = sentences.filter(sentence => !elsewhere.some(pattern => pattern.test(key(sentence))));
+  return kept.length === sentences.length ? notes : kept.join(" ").trim();
+}
+
 function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivityIds = null, options = {}) {
   const activityMap = {};
   const activityNameMap = {};
@@ -556,8 +573,11 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    if (options.cityOnly && OUTSIDE_KYOTO_CITY.test(name)) {
-      warnings.push({ activity: name, type: "outside_city", message: `${name} requires travel outside Kyoto city.` });
+    // The list names places outside Kyoto, so it only applies when the city is Kyoto or not known.
+    const tripCity = String(options.routeStop?.name || options.destination || "");
+    if (options.cityOnly && (!tripCity || /\bkyoto\b/i.test(tripCity.split(",")[0])) && OUTSIDE_KYOTO_CITY.test(name)) {
+      const city = tripCity.split(",")[0].trim() || "Kyoto";
+      warnings.push({ activity: name, type: "outside_city", message: `${name} requires travel outside ${city}.` });
       continue;
     }
 
@@ -606,7 +626,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    if (hours?.intervals.length) startTime = Math.max(startTime, hours.intervals[0][0][0]);
+    if (hours?.intervals.length) startTime = Math.max(startTime, hours.intervals[0][0]);
 
     // ── Insert dinner when crossing 7 PM (1260 min) ──
     if (!dinnerInserted && startTime >= 1140) {
@@ -726,7 +746,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
     date: dateStr,
     scheduled,
     warnings,
-    notes: day.notes,
+    notes: notesForScheduledDay(day.notes, scheduled, suggestedActivities, options.cachedAttractions),
     routeMeta,
   };
 }

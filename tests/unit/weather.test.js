@@ -245,3 +245,17 @@ test("getWeatherForecast routes non-US to Visual Crossing", async () => {
   assert.ok(result.forecast, "Result should have forecast");
   assert.ok(result.summary, "Result should have summary");
 });
+
+// NIT-16: the itinerary prompt can place viewpoints before sunset only if the forecast carries it.
+test("getVisualCrossingForecast requests and returns the local sunset time", async () => {
+  process.env.VISUAL_CROSSING_API_KEY = "test-key-123";
+  let requested;
+  global.fetch = async (url) => {
+    requested = String(url);
+    return new Response(JSON.stringify({ days: [{ datetime: "2027-06-12", tempmax: 70, tempmin: 55, icon: "clear-day", sunset: "21:08:41" }, { datetime: "2027-06-13", tempmax: 70, tempmin: 55, icon: "clear-day" }] }), { status: 200 });
+  };
+  const result = await getVisualCrossingForecast(47.6, -122.3, { startDate: "2027-06-12", endDate: "2027-06-13" });
+  assert.match(requested, /elements=[^&]*\bsunset\b/);
+  assert.equal(result.forecast[0].sunset, "9:08 PM");
+  assert.equal(result.forecast[1].sunset, null);
+});

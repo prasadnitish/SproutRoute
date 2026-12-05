@@ -180,6 +180,8 @@ export interface WeatherPeriod {
   low?: number;
   precipitation?: number;
   condition?: string;
+  /** Local sunset time such as "9:08 PM", when the provider gives one. */
+  sunset?: string | null;
 }
 
 /** Weather summary returned alongside trip data */

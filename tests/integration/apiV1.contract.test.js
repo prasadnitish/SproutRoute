@@ -601,3 +601,24 @@ test("trip stream sends keepalive comments during slow generation and clears the
   t.mock.timers.tick(30000);
   assert.equal(state.written.length,count,"completed requests must release their keepalive timer");
 });
+
+// NIT-304: a small city's place list is topped up with places from nearby towns (Uji, Kameoka for Kyoto).
+// A traveler staying only in the city must not be planned from those.
+for (const cityOnly of [true, false]) {
+  test(`the stream ${cityOnly ? "drops" : "keeps"} nearby-town places when the trip is ${cityOnly ? "" : "not "}city-only`, async () => {
+    const places = [
+      { canonical_name: "Kinkaku-ji", city_display_name: "Kyoto" },
+      { canonical_name: "Byodo-in", city_display_name: "Uji" },
+      { canonical_name: "Hozugawa River Boat Ride", city_display_name: "Kameoka" },
+      { canonical_name: "Nishiki Market", city_display_name: "" },
+    ];
+    let generated;
+    const app = createCustomApp({
+      attractionMemoryService: { getPlanningCandidates: async () => places },
+      generateTripPlanChunkedFn: async (trip) => { generated = trip; },
+    });
+    await invokeSSERoute(app, { destination: "Kyoto, Japan", ...futureRange(30, 2), children: [], cityOnly });
+    const names = generated.cachedAttractions.map(place => place.canonical_name);
+    assert.deepEqual(names, cityOnly ? ["Kinkaku-ji", "Nishiki Market"] : places.map(place => place.canonical_name));
+  });
+}

@@ -799,6 +799,36 @@ export function mergeTripPlanChunks(chunkResults) {
  * @param {function} onChunk — called with (chunkTripPlan, chunkMeta) for each chunk
  * @param {object} deps — DI for testing
  */
+/**
+ * The model is told which places earlier batches used, but may still repeat one. Swap each repeat for an unused
+ * shortlisted place, drop it when its day has other stops, and keep it only when it is the day's single stop.
+ */
+function replaceEarlierRepeats(plan, wasUsed, pool = [], options = {}) {
+  const activities = new Map((plan?.suggestedActivities || []).map(activity => [String(activity.id), activity]));
+  const isRepeat = id => wasUsed(normalizeActivityKey(activities.get(String(id))?.name || ""));
+  const planNames = new Set([...activities.values()].map(activity => normalizeActivityKey(activity.name)));
+  const spares = (Array.isArray(pool) ? pool : [])
+    .map((attraction, index) => buildCachedReplacementActivity(attraction, index, options))
+    .filter(activity => activity.name && !planNames.has(normalizeActivityKey(activity.name)) && !wasUsed(normalizeActivityKey(activity.name)));
+  if (!(plan?.dailyItinerary || []).some(day => (day.activities || []).some(isRepeat))) return plan;
+  const added = [];
+  const swap = (day, onlyRepeats) => {
+    const ids = day.activities || [];
+    const fresh = ids.filter(id => !isRepeat(id));
+    if (onlyRepeats !== !fresh.length) return day;
+    const next = ids.flatMap(id => {
+      if (!isRepeat(id)) return [id];
+      const spare = spares.shift();
+      if (spare) { added.push(spare); return [spare.id]; }
+      return fresh.length ? [] : [id];
+    });
+    return { ...day, activities: [...new Set(next)] };
+  };
+  // Days that hold nothing but repeats get the spare places first, since the others can simply drop theirs.
+  const dailyItinerary = plan.dailyItinerary.map(day => swap(day, true)).map(day => swap(day, false));
+  return { ...plan, suggestedActivities: [...plan.suggestedActivities, ...added], dailyItinerary };
+}
+
 export async function generateTripPlanChunked(tripData, weather, onChunk, deps = {}) {
   const generateTripPlanFn = deps.generateTripPlanFn || generateTripPlan;
   const throwIfAborted = () => {
@@ -836,15 +866,16 @@ export async function generateTripPlanChunked(tripData, weather, onChunk, deps =
     }
 
     // For chunk 2+, add continuation context
+    let wasUsed = null;
     if (chunk.chunkIndex > 0 && chunkResults.length > 0) {
       const prevDays = chunkResults.flatMap(r => r.dailyItinerary || []);
       const prevActivities = chunkResults.flatMap(r => (r.suggestedActivities || []).map(a => a.name));
       const chunkDays = inclusiveDayCount(chunk.startDate, chunk.endDate);
+      const used = prevActivities.map(normalizeActivityKey).filter(Boolean);
+      wasUsed = (name) => used.some((u) => u === name || u.startsWith(`${name} `) || name.startsWith(`${u} `));
       // Take places already used out of this chunk's shortlist. The cache backfill and the model both drew
       // from the full list, which is how a stop came back on a later day.
       if (Array.isArray(tripData.cachedAttractions)) {
-        const used = prevActivities.map(normalizeActivityKey).filter(Boolean);
-        const wasUsed = (name) => used.some((u) => u === name || u.startsWith(`${name} `) || name.startsWith(`${u} `));
         chunkData.cachedAttractions = tripData.cachedAttractions.filter((attraction) => {
           const name = normalizeActivityKey(attraction?.canonical_name || attraction?.canonicalName || attraction?.name);
           return !name || !wasUsed(name);
@@ -853,7 +884,8 @@ export async function generateTripPlanChunked(tripData, weather, onChunk, deps =
       chunkData._continuationContext = `This is days ${chunk.dayOffset + 1}-${chunk.dayOffset + chunkDays} of a ${inclusiveDayCount(tripData.startDate, tripData.endDate)}-day trip. Previous days already planned: ${prevDays.map(d => d.day).join(", ")}. Activities already suggested: ${prevActivities.join(", ")}. Avoid repeating the same activities. Continue with new experiences.`;
     }
 
-    const generated = await generateTripPlanFn(chunkData, weather, deps);
+    let generated = await generateTripPlanFn(chunkData, weather, deps);
+    if (wasUsed) generated = replaceEarlierRepeats(generated, wasUsed, chunkData.cachedAttractions, { hasPets: (tripData.pets || []).length > 0 });
     // Every model call starts its IDs and day labels locally. Namespace them
     // before streaming or merging so later days keep their own attractions.
     const idMap = new Map((generated.suggestedActivities || []).map(activity => [activity.id, `chunk-${chunk.chunkIndex + 1}:${activity.id}`]));
@@ -1088,7 +1120,9 @@ ${attractionMemoryContext}
 12. For every activity, include a short "whatItIs" and "whyRecommended".
 13. **DINNER ONLY**: Suggest ONLY dinner (no breakfast or lunch). The dinner must be a highly-rated, locally famous restaurant — NOT a chain like Olive Garden, Denny's, IHOP, or California Pizza Kitchen. Match the user's dietary preferences. One dinner per day as {"name": "Famous Local Restaurant", "cuisine": "Type", "note": "Why it's a must-visit"}.
 14. Do not suggest places you know have closed for good.
-${foodPreferences ? `8. FOOD PREFERENCES (must respect):
+15. **TRAVEL TIME**: Count the travel time between stops. Keep consecutive stops within about 30 minutes of each other, and treat anything more than an hour from the base as the day's main outing.
+16. **SUNSET**: When the forecast gives a sunset time, place a viewpoint, beach or waterfront stop in the hour before sunset if that fits the day's end time, and finish outdoor stops by sunset.
+${children.some((child) => Number(child?.age) < 4) ? "17. **NAPS**: A child under 4 is travelling. Leave about 1-3 PM free for a nap, or use that slot for a short, quiet stop near the previous one.\n" : ""}${foodPreferences ? `8. FOOD PREFERENCES (must respect):
    - Dietary: ${foodPreferences.dietary?.length ? foodPreferences.dietary.join(", ") : "none specified"}
    - Preferred cuisines: ${foodPreferences.cuisines?.length ? foodPreferences.cuisines.join(", ") : "open to all"}
    - Avoidances: ${foodPreferences.avoidances?.length ? foodPreferences.avoidances.join(", ") : "none"}
@@ -1136,7 +1170,7 @@ ${weatherForecast.forecast
   .slice(0, 7)
   .map(
     (f) =>
-      `${f.name}: ${f.high}°F, ${f.condition}, ${f.precipitation}% rain chance`,
+      `${f.name}: ${f.high}°F, ${f.condition}, ${f.precipitation}% rain chance${f.sunset ? `, sunset ${f.sunset}` : ""}`,
   )
   .join("\n")}`;
 
