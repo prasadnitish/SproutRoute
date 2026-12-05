@@ -58,6 +58,14 @@ function dateToWeekday(dateStr) {
   return date.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 }
 
+/** Visual Crossing gives sunset as local "HH:MM:SS"; the prompt uses "9:08 PM". */
+function formatLocalClock(value) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(value || ""));
+  if (!match) return null;
+  const hour = Number(match[1]);
+  return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
+}
+
 /**
  * Map Visual Crossing icon strings to our standard condition labels.
  */
@@ -118,7 +126,7 @@ export async function getVisualCrossingForecast(lat, lon, options = {}) {
       `/${location}/${dateRange}` +
       `?unitGroup=us` +
       `&include=days` +
-      `&elements=datetime,tempmax,tempmin,precipprob,conditions,icon,description` +
+      `&elements=datetime,tempmax,tempmin,precipprob,conditions,icon,description,sunset` +
       `&key=${apiKey}`;
 
     const response = await fetchWithTimeout(url, {
@@ -146,6 +154,7 @@ export async function getVisualCrossingForecast(lat, lon, options = {}) {
       condition: mapVcCondition(day.icon),
       detailedForecast: day.description || day.conditions,
       precipitation: Math.round(day.precipprob || 0),
+      sunset: formatLocalClock(day.sunset),
     }));
 
     const summary = generateVcSummary(forecast);

@@ -1120,7 +1120,9 @@ ${attractionMemoryContext}
 12. For every activity, include a short "whatItIs" and "whyRecommended".
 13. **DINNER ONLY**: Suggest ONLY dinner (no breakfast or lunch). The dinner must be a highly-rated, locally famous restaurant — NOT a chain like Olive Garden, Denny's, IHOP, or California Pizza Kitchen. Match the user's dietary preferences. One dinner per day as {"name": "Famous Local Restaurant", "cuisine": "Type", "note": "Why it's a must-visit"}.
 14. Do not suggest places you know have closed for good.
-${foodPreferences ? `8. FOOD PREFERENCES (must respect):
+15. **TRAVEL TIME**: Count the travel time between stops. Keep consecutive stops within about 30 minutes of each other, and treat anything more than an hour from the base as the day's main outing.
+16. **SUNSET**: When the forecast gives a sunset time, place a viewpoint, beach or waterfront stop in the hour before sunset if that fits the day's end time, and finish outdoor stops by sunset.
+${children.some((child) => Number(child?.age) < 4) ? "17. **NAPS**: A child under 4 is travelling. Leave about 1-3 PM free for a nap, or use that slot for a short, quiet stop near the previous one.\n" : ""}${foodPreferences ? `8. FOOD PREFERENCES (must respect):
    - Dietary: ${foodPreferences.dietary?.length ? foodPreferences.dietary.join(", ") : "none specified"}
    - Preferred cuisines: ${foodPreferences.cuisines?.length ? foodPreferences.cuisines.join(", ") : "open to all"}
    - Avoidances: ${foodPreferences.avoidances?.length ? foodPreferences.avoidances.join(", ") : "none"}
@@ -1168,7 +1170,7 @@ ${weatherForecast.forecast
   .slice(0, 7)
   .map(
     (f) =>
-      `${f.name}: ${f.high}°F, ${f.condition}, ${f.precipitation}% rain chance`,
+      `${f.name}: ${f.high}°F, ${f.condition}, ${f.precipitation}% rain chance${f.sunset ? `, sunset ${f.sunset}` : ""}`,
   )
   .join("\n")}`;
 

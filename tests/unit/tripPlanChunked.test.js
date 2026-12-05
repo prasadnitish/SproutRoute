@@ -244,3 +244,21 @@ test("a later batch does not repeat a stop from an earlier batch", async () => {
   assert.equal(new Set(placed).size, placed.length, `repeated stops: ${placed.join(", ")}`);
   assert.ok(plan.dailyItinerary.every(day => day.activities.length > 0));
 });
+
+// NIT-16: sunset, naps and travel time were missing from the itinerary prompt.
+test("the itinerary prompt gives sunset times and asks for travel time between stops", () => {
+  const weather = { summary: "Mild", forecast: [{ name: "Saturday", high: 70, condition: "Sunny", precipitation: 0, sunset: "9:08 PM" }] };
+  const prompt = buildTripPlanPrompt("Seattle", "2027-06-12", "2027-06-12", [], [], weather);
+  assert.match(prompt.user, /Saturday: 70°F, Sunny, 0% rain chance, sunset 9:08 PM/);
+  assert.match(prompt.system, /sunset/i);
+  assert.match(prompt.system, /travel time/i);
+  assert.doesNotMatch(prompt.system, /\bnap\b/i);
+});
+
+test("the itinerary prompt keeps an afternoon nap window only when a child is under 4", () => {
+  const weather = { summary: "Mild", forecast: [] };
+  const toddler = buildTripPlanPrompt("Seattle", "2027-06-12", "2027-06-12", [], [{ age: 2 }], weather);
+  const schoolAge = buildTripPlanPrompt("Seattle", "2027-06-12", "2027-06-12", [], [{ age: 7 }], weather);
+  assert.match(toddler.system, /\bnap\b/i);
+  assert.doesNotMatch(schoolAge.system, /\bnap\b/i);
+});
