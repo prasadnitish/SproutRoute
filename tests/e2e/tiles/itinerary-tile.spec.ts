@@ -5,12 +5,16 @@ import { MOCK_TRIP_PLAN } from "../fixtures/trip-data";
 test.describe("ItineraryTile", () => {
   test.beforeEach(async ({ page }) => {
     await mockAllApis(page);
+    await page.route("https://picsum.photos/seed/hana/80/80", route => route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="green"/></svg>',
+    }));
     await goToResults(page);
   });
 
   test("renders day tabs", async ({ page }) => {
-    await expect(page.getByRole("button", { name: /Sun, Apr 12/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Mon, Apr 13/i })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /Sun, Apr 12/i })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /Mon, Apr 13/i })).toBeVisible();
   });
 
   test("day 1 activities are visible by default", async ({ page }) => {
@@ -18,7 +22,7 @@ test.describe("ItineraryTile", () => {
   });
 
   test("switching to day 2 shows day 2 activities", async ({ page }) => {
-    await page.getByRole("button", { name: /Mon, Apr 13/i }).click();
+    await page.getByRole("tab", { name: /Mon, Apr 13/i }).click();
     await expect(page.getByText("Snorkeling at Molokini").first()).toBeVisible();
     await expect(page.getByText("Road to Hana")).not.toBeVisible();
   });
@@ -37,7 +41,7 @@ test.describe("ItineraryTile", () => {
   });
 
   test("renders photo thumbnail when enriched.photos is set", async ({ page }) => {
-    const img = page.locator("img[alt='Road to Hana']");
+    const img = page.locator(".sr-leaf-card img[src*='seed/hana']");
     await expect(img).toBeVisible();
   });
 

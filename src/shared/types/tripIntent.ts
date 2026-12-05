@@ -40,6 +40,8 @@ export interface TripFoodPreferences {
 
 export type TripShape = "single_destination" | "multi_stop" | "country_tour";
 
+export type RouteOptimizationMode = "user_order" | "recommended";
+
 export interface ParsedTripStop {
   id: string;
   name: string;
@@ -84,6 +86,7 @@ export interface ParsedTripIntent {
   unresolvedQuestions: string[];  // Things the parser couldn't determine
   detectedRegion?: string | null; // From IP geolocation
   tripShape: TripShape;
+  routeOptimizationMode?: RouteOptimizationMode | null;
   stops: ParsedTripStop[];
   countryTour: ParsedCountryTour | null;
 }

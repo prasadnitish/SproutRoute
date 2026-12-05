@@ -1,4 +1,5 @@
-import { useState } from "react";
+import ModalSheet from "./ModalSheet.jsx";
+import { useRef, useState } from "react";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "") || "";
 
@@ -23,15 +24,36 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
 
+  const validationRevision = useRef(0);
+
   if (!isOpen) return null;
 
-  const copyPrompt = () => {
-    navigator.clipboard.writeText(PROVIDER_PROMPT);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  function dismiss() {
+    validationRevision.current++;
+    onClose();
+  }
+
+  function editInput(value) {
+    validationRevision.current++;
+    setError(null);
+    setValidation(null);
+    setNormalized(null);
+    setRawText(value);
+  }
+
+  const copyPrompt = async () => {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(PROVIDER_PROMPT);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+      setError("Select the prompt and copy it manually.");
+    }
   };
 
   const handleValidate = async () => {
+    const revision = ++validationRevision.current;
     setError(null);
     setValidation(null);
     try {
@@ -40,7 +62,12 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rawText }),
       });
+      if (!res.ok) throw new Error("We couldn’t validate your profile. Please try again.");
       const data = await res.json();
+      if (revision !== validationRevision.current) return;
+      if (typeof data.valid !== "boolean" || (!data.valid && !Array.isArray(data.errors))) {
+        throw new Error("We couldn’t validate your profile. Please try again.");
+      }
       setValidation(data);
       if (data.valid) {
         // Auto-normalize
@@ -49,19 +76,21 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ rawText, providerHint: "other" }),
         });
+        if (!normRes.ok) throw new Error("We couldn’t import your profile. Please try again.");
         const normData = await normRes.json();
+        if (revision !== validationRevision.current) return;
+        if (!normData.normalizedProfile) throw new Error("We couldn’t import your profile. Please try again.");
         setNormalized(normData.normalizedProfile);
         setStep("review");
       }
     } catch (err) {
-      setError(err.message || "Validation failed");
+      if (revision === validationRevision.current) setError(err.message || "Validation failed");
     }
   };
 
   const handleSave = () => {
     // Save to localStorage for now (will persist to Supabase when auth is ready)
     try {
-      localStorage.setItem("sprout:profile", JSON.stringify(normalized));
       onSaved?.(normalized);
       onClose();
     } catch (err) {
@@ -70,43 +99,39 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="profile-import-title"
-        className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[80vh] overflow-y-auto p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalSheet onDismiss={dismiss} dismissOutside aria-labelledby="profile-import-title"
+      className="w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl p-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
-          <h2 id="profile-import-title" className="text-xl font-display font-bold text-gray-900">
+          <h2 id="profile-import-title" className="text-xl font-display font-bold text-ink">
             {step === "prompt" && "Import from AI"}
             {step === "paste" && "Paste your profile"}
             {step === "review" && "Review your profile"}
           </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-2xl leading-none" aria-label="Close">&times;</button>
+          <button onClick={dismiss} className="text-ink-muted hover:text-ink-secondary text-2xl leading-none" aria-label="Close">&times;</button>
         </div>
+
+        {error && <p role="alert" className="mb-3 rounded-xl border border-line bg-conflict-soft p-3 text-sm text-conflict">{error}</p>}
 
         {/* Step 1: Show the prompt to copy */}
         {step === "prompt" && (
           <div className="space-y-4">
-            <p className="text-gray-600 text-sm">
+            <p className="text-ink-secondary text-sm">
               Copy this prompt and paste it into ChatGPT, Claude, or Gemini. Then paste the JSON response below.
             </p>
-            <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-sm text-gray-700 font-mono whitespace-pre-wrap max-h-48 overflow-y-auto">
+            <div className="bg-tonal border border-line rounded-xl p-4 text-sm text-ink-secondary font-mono whitespace-pre-wrap max-h-48 overflow-y-auto">
               {PROVIDER_PROMPT}
             </div>
             <div className="flex gap-2">
               <button
                 onClick={copyPrompt}
-                className="flex-1 bg-meadow-600 hover:bg-meadow-700 text-white font-bold py-2.5 rounded-xl transition cursor-pointer"
+                className="flex-1 bg-botanical hover:bg-botanical-pressed text-white font-bold py-2.5 rounded-xl transition cursor-pointer"
               >
                 {copied ? "Copied!" : "Copy prompt"}
               </button>
               <button
-                onClick={() => setStep("paste")}
-                className="flex-1 border border-gray-200 hover:border-meadow-400 text-gray-700 font-bold py-2.5 rounded-xl transition cursor-pointer"
+                onClick={() => { setError(null); setStep("paste"); }}
+                className="flex-1 border border-line hover:border-botanical text-ink-secondary font-bold py-2.5 rounded-xl transition cursor-pointer"
               >
                 I have JSON ready
               </button>
@@ -117,29 +142,26 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
         {/* Step 2: Paste JSON */}
         {step === "paste" && (
           <div className="space-y-4">
-            <p className="text-gray-600 text-sm">
-              Paste the JSON your AI assistant generated:
-            </p>
-            <textarea
+            <label htmlFor="travel-profile-json" className="block text-ink-secondary text-sm">
+              Travel profile JSON
+            </label>
+            <textarea id="travel-profile-json"
               value={rawText}
-              onChange={(e) => setRawText(e.target.value)}
-              className="w-full h-48 p-3 border-2 border-gray-200 rounded-xl font-mono text-sm resize-none focus:border-meadow-500 outline-none"
+              onChange={(e) => editInput(e.target.value)}
+              className="w-full h-48 p-3 border-2 border-line rounded-xl font-mono text-sm resize-none focus:border-botanical outline-none"
               placeholder='{"food_preferences": {...}, "travel_style": {...}}'
             />
             {validation && !validation.valid && (
-              <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">
+              <div role="alert" className="bg-conflict-soft border border-line rounded-xl p-3 text-sm text-conflict">
                 {validation.errors.map((e, i) => <p key={i}>{e}</p>)}
               </div>
             )}
-            {error && (
-              <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">{error}</div>
-            )}
             <div className="flex gap-2">
-              <button onClick={() => setStep("prompt")} className="text-gray-500 hover:text-gray-700 px-4 py-2 cursor-pointer">Back</button>
+              <button onClick={() => { validationRevision.current++; setStep("prompt"); }} className="text-ink-muted hover:text-ink-secondary px-4 py-2 cursor-pointer">Back</button>
               <button
                 onClick={handleValidate}
                 disabled={!rawText.trim()}
-                className="flex-1 bg-meadow-600 hover:bg-meadow-700 disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition cursor-pointer"
+                className="flex-1 bg-botanical hover:bg-botanical-pressed disabled:opacity-50 text-white font-bold py-2.5 rounded-xl transition cursor-pointer"
               >
                 Validate & import
               </button>
@@ -151,7 +173,7 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
         {step === "review" && normalized && (
           <div className="space-y-4">
             {validation?.warnings?.length > 0 && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-700">
+              <div className="bg-golden-soft border border-line rounded-xl p-3 text-sm text-golden-ink">
                 {validation.warnings.map((w, i) => <p key={i}>{w}</p>)}
               </div>
             )}
@@ -175,35 +197,34 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
                 ]} />
               )}
               {normalized.profileSummary && (
-                <div className="bg-meadow-50 border border-meadow-200 rounded-xl p-3">
-                  <p className="text-sm font-semibold text-meadow-700 mb-1">Summary</p>
-                  <p className="text-sm text-gray-700">{normalized.profileSummary}</p>
+                <div className="bg-botanical-soft border border-line rounded-xl p-3">
+                  <p className="text-sm font-semibold text-botanical mb-1">Summary</p>
+                  <p className="text-sm text-ink-secondary">{normalized.profileSummary}</p>
                 </div>
               )}
             </div>
 
             <div className="flex gap-2">
-              <button onClick={() => setStep("paste")} className="text-gray-500 hover:text-gray-700 px-4 py-2 cursor-pointer">Edit</button>
+              <button onClick={() => { setError(null); setStep("paste"); }} className="text-ink-muted hover:text-ink-secondary px-4 py-2 cursor-pointer">Edit</button>
               <button
                 onClick={handleSave}
-                className="flex-1 bg-meadow-600 hover:bg-meadow-700 text-white font-bold py-2.5 rounded-xl transition cursor-pointer"
+                className="flex-1 bg-botanical hover:bg-botanical-pressed text-white font-bold py-2.5 rounded-xl transition cursor-pointer"
               >
                 Save profile
               </button>
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </ModalSheet>
   );
 }
 
 function ProfileSection({ title, items }) {
   return (
-    <div className="bg-gray-50 border border-gray-200 rounded-xl p-3">
-      <p className="text-sm font-semibold text-gray-700 mb-1">{title}</p>
+    <div className="bg-tonal border border-line rounded-xl p-3">
+      <p className="text-sm font-semibold text-ink-secondary mb-1">{title}</p>
       {items.map((item, i) => (
-        <p key={i} className="text-sm text-gray-600">{item}</p>
+        <p key={i} className="text-sm text-ink-secondary">{item}</p>
       ))}
     </div>
   );

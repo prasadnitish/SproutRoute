@@ -76,8 +76,11 @@ function retime(items, { start, gaps }) {
   return placed;
 }
 
+// Route estimates describe the generated stop order. Only the original schedule can reuse them.
+const editedDay = (day, scheduled) => ({ ...day, scheduled, routeMeta: null });
+
 const replaceDay = (days, dayIndex, scheduled) =>
-  days.map((day, i) => (i === dayIndex ? { ...day, scheduled } : day));
+  days.map((day, i) => (i === dayIndex ? editedDay(day, scheduled) : day));
 
 export function canMoveItem(days, dayIndex, itemIndex, delta) {
   const items = itemsOf(days?.[dayIndex]);
@@ -105,8 +108,8 @@ export function moveItemToDay(days, fromDay, itemIndex, toDay) {
   if (appended && lastEnd + GAP_AFTER_MOVE >= MINUTES_PER_DAY) return days;
   const placed = appended ? withTimes(moved, lastEnd + GAP_AFTER_MOVE) : moved;
   return days.map((day, i) => {
-    if (i === fromDay) return { ...day, scheduled: source.filter((_, index) => index !== itemIndex) };
-    if (i === toDay) return { ...day, scheduled: [...target, placed] };
+    if (i === fromDay) return editedDay(day, source.filter((_, index) => index !== itemIndex));
+    if (i === toDay) return editedDay(day, [...target, placed]);
     return day;
   });
 }

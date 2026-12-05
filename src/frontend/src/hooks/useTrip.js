@@ -1,6 +1,7 @@
 import {beginJourney,markJourney} from '../services/journeyTrace.js';
 import { useState, useCallback, useRef, useEffect } from "react";
-import { STORAGE_KEYS, loadJSON, saveJSON } from "../utils/storage.js";
+import { plannerKey, loadLocalTrip } from "../utils/plannerStorage.js";
+import { STORAGE_KEYS, saveJSON } from "../utils/storage.js";
 import { addRecentTrip } from "../utils/recentTrips.js";
 import { analytics } from "../utils/analytics.js";
 import { needsAgeConfirmation, withConfirmedAges, withSkippedAges, shouldFetchCarSeat } from "../utils/childAges.js";
@@ -13,6 +14,17 @@ import {
   petTravelCheck,
   getCarSeatGuidance,
 } from "../services/api.js";
+
+function singleTripPetMode(parsed, trip, countryCode) {
+  if (countryCode !== "US") return "fly";
+  const coordinates = [parsed.originLat, parsed.originLon, trip.lat, trip.lon];
+  if (!coordinates.every(Number.isFinite)) return "drive";
+  const [originLat, originLon, lat, lon] = coordinates.map(value => value * Math.PI / 180);
+  const a = Math.sin((lat - originLat) / 2) ** 2 +
+    Math.cos(originLat) * Math.cos(lat) * Math.sin((lon - originLon) / 2) ** 2;
+  const miles = 3958.8 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
+  return miles > 300 ? "fly" : "drive";
+}
 
 function compactText(value, maxLength) {
   return String(value || "").trim().slice(0, maxLength);
@@ -55,11 +67,14 @@ function compactPrefetchedAttractionsByStopId(raw) {
   );
 }
 
-export function useTrip() {
+export function useTrip(owner) {
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
+  const generatedCache = useRef(null);
   const [screen, setScreen] = useState("input"); // "input" | "generating" | "results"
   const [tripInput, setTripInput] = useState("");
   const [parsedInput, setParsedInput] = useState(null);
-  const [tripData, setTripData] = useState(() => loadJSON(STORAGE_KEYS.trip));
+  const [tripData, setTripData] = useState(null);
   const [packingList, setPackingList] = useState(null);
   const [packingError, setPackingError] = useState(null);
   const [safetyData, setSafetyData] = useState(null);
@@ -75,40 +90,38 @@ export function useTrip() {
 
   const markStep = (step, status) => setProgress(p => ({ ...p, [step]: status }));
 
-  // ─── Browser back-button support ───
-  // Push history entry on screen transitions; listen for popstate to go back.
   const screenRef = useRef(screen);
-  screenRef.current = screen;
+  const finishedEntry = useRef(null);
+  const submittedPrompt = useRef("");
 
   useEffect(() => {
-    const onPopState = (e) => {
-      const target = e.state?.screen || "input";
-      // If we're going back, abort in-flight fetches and reset to target screen
-      if (target === "input" && screenRef.current !== "input") {
-        if (abortRef.current) abortRef.current.abort();
-        setScreen("input");
-        setParsedInput(null);
-        setProgress({});
-        setError(null);
-        setPackingError(null);
-      } else if (target === "generating" && screenRef.current === "results") {
-        setScreen("generating");
+    const onPopState = ({ state }) => {
+      const result = finishedEntry.current;
+      if (state?.screen === "results" && result &&
+          state.tripId === result.id && result.owner === ownerRef.current) {
+        screenRef.current = "results";
+        setScreen("results");
+        return;
       }
+      if (!result) abortRef.current?.abort();
+      screenRef.current = "input";
+      setScreen("input");
+      if (state?.screen !== "input") window.history.replaceState({ screen: "input" }, "");
     };
     window.addEventListener("popstate", onPopState);
-    // Seed initial history entry
-    if (!window.history.state?.screen) {
-      window.history.replaceState({ screen: "input" }, "");
-    }
+    window.history.replaceState({ screen: "input" }, "");
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Push history when screen advances (not on back)
-  const setScreenWithHistory = useCallback((next) => {
+  const setScreenWithHistory = useCallback((next, tripId) => {
+    const current = screenRef.current;
+    screenRef.current = next;
     setScreen(next);
-    if (next !== "input") {
-      window.history.pushState({ screen: next }, "");
-    }
+    if (current === next && window.history.state?.tripId === tripId) return;
+    const state = tripId ? { screen: next, tripId } : { screen: next };
+    // A finished request replaces its transient loading screen in browser history.
+    if (current === "generating") window.history.replaceState(state, "");
+    else window.history.pushState(state, "");
   }, []);
 
   const startRouteAttractionPrefetch = useCallback((parsed, signal) => {
@@ -163,6 +176,9 @@ export function useTrip() {
     const journeySignal = abortRef.current.signal;
     beginJourney(journeySignal);
 
+    submittedPrompt.current = text;
+    finishedEntry.current = null;
+    setParsedInput(null);
     setTripInput(text);
     analytics.tripSearched(text, { hasProfile: !!savedProfile });
     setError(null);
@@ -181,14 +197,14 @@ export function useTrip() {
       markStep("resolve", "active");
       const parsed = await parseInput({
         text,
-        detectedLat: geolocation?.lat || null,
-        detectedLon: geolocation?.lon || null,
+        detectedLat: geolocation?.lat ?? null,
+        detectedLon: geolocation?.lon ?? null,
         clientDate: new Date().toLocaleDateString("en-CA"), // YYYY-MM-DD in user's timezone
       }, { signal: abortRef.current.signal });
       const parsedWithContext = {
         ...parsed,
-        originLat: geolocation?.lat || null,
-        originLon: geolocation?.lon || null,
+        originLat: geolocation?.lat ?? null,
+        originLon: geolocation?.lon ?? null,
         savedProfile: savedProfile || null,
       };
       setParsedInput(parsedWithContext);
@@ -260,13 +276,17 @@ export function useTrip() {
 
   const confirmRouteTrip = useCallback(async (routeDraft = {}) => {
     if (!parsedInput) return;
+    const stops = routeDraft.stops || parsedInput.stops || [];
+    const selectedIdeas = Object.fromEntries(stops.map(stop => [
+      stop.id, routePrefetch.attractionsByStopId[stop.id],
+    ]));
     const updated = {
       ...parsedInput,
       ...routeDraft,
       tripShape: routeDraft.tripShape || parsedInput.tripShape,
-      stops: routeDraft.stops || parsedInput.stops || [],
+      stops,
       countryTour: routeDraft.countryTour !== undefined ? routeDraft.countryTour : parsedInput.countryTour || null,
-      prefetchedAttractionsByStopId: compactPrefetchedAttractionsByStopId(routePrefetch.attractionsByStopId),
+      prefetchedAttractionsByStopId: compactPrefetchedAttractionsByStopId(selectedIdeas),
     };
     setParsedInput(updated);
     try {
@@ -308,6 +328,7 @@ export function useTrip() {
       extraContext: parsed.extraContext || [],
       tripShape: parsed.tripShape || "single_destination",
       stops: parsed.stops || [],
+      routeOptimizationMode: parsed.routeOptimizationMode,
       countryTour: parsed.countryTour || null,
       prefetchedAttractionsByStopId: compactPrefetchedAttractionsByStopId(parsed.prefetchedAttractionsByStopId),
       savedProfile: parsed.savedProfile || null,
@@ -315,13 +336,26 @@ export function useTrip() {
 
     const signal = abortRef.current?.signal;
 
+    const tripId = crypto.randomUUID();
+    const generationOwner = ownerRef.current;
+    const prompt = submittedPrompt.current;
+
     // Packing is independent of itinerary AI; start as soon as trip dates are known.
     void fetchPackingInBackground(formData, signal);
-    let safetyStarted = false;
-    const startSafety = (result) => {
-      if (safetyStarted || signal?.aborted) return;
-      safetyStarted = true;
-      void fetchSafetyInBackground(parsed, result, signal);
+    let routeForSafety;
+    const safetyStarted = new Set();
+    let completedSafetyStops = 0;
+    const startSafety = (result, stop = null) => {
+      const key = stop?.id || null;
+      if (safetyStarted.has(key) || signal?.aborted) return;
+      safetyStarted.add(key);
+      markStep("safety", "active");
+      void fetchTripSafety(parsed, result, stop, signal).then(() => {
+        completedSafetyStops++;
+        if (!signal?.aborted && completedSafetyStops >= (result?.routePlan?.stops?.length || 1)) {
+          markStep("safety", "done");
+        }
+      });
     };
 
     // Use SSE streaming for progressive rendering
@@ -330,19 +364,21 @@ export function useTrip() {
 
       switch (event.type) {
         case "route":
+          routeForSafety = event.data;
           markStep("weather", "active");
           setTripData(prev => ({
             ...prev,
+            _accountTripId: tripId,
             trip: event.data.trip,
             routePlan: event.data.routePlan,
             parsed,
           }));
-          setScreenWithHistory("results");
+          setScreenWithHistory("results", tripId);
           analytics.tripResultsViewed(event.data?.routePlan?.title || parsed?.destination, Date.now() - (abortRef.current?._startTime || Date.now()));
           break;
 
         case "stop-weather":
-          startSafety({ trip: event.data.stop });
+          if (routeForSafety && event.data.stop) startSafety(routeForSafety, event.data.stop);
           markStep("weather", "active");
           setTripData(prev => ({
             ...prev,
@@ -378,11 +414,12 @@ export function useTrip() {
           // Show results screen IMMEDIATELY with destination data
           setTripData(prev => ({
             ...prev,
+            _accountTripId: tripId,
             trip: event.data,
             parsed,
           }));
           // Skip the generating screen — go straight to results
-          setScreenWithHistory("results");
+          setScreenWithHistory("results", tripId);
           analytics.tripResultsViewed(event.data?.destination, Date.now() - (abortRef.current?._startTime || Date.now()));
           break;
 
@@ -441,42 +478,37 @@ export function useTrip() {
             parsed,
             // The stream is finished: nothing will replace the itinerary now, so it can be edited.
             _complete: true,
-            _accountTripId: crypto.randomUUID(),
+            _accountTripId: tripId,
           };
           setTripData(fullData);
-          saveJSON(STORAGE_KEYS.trip, fullData);
+          finishedEntry.current = { id: tripId, owner: generationOwner };
+          generatedCache.current = { id: tripId, owner: generationOwner };
+          const key = plannerKey(STORAGE_KEYS.trip, generationOwner);
+          if (key) saveJSON(key, { ...fullData, packingList: result.packingList || null });
           if (result.packingList) {
             setPackingList(result.packingList);
           }
-          addRecentTrip({
+          if (generationOwner !== undefined) addRecentTrip({
             destination: parsed?.destination,
             startDate: parsed?.startDate,
             endDate: parsed?.endDate,
-          });
+            prompt,
+          }, generationOwner);
           analytics.tripCompleted(parsed?.destination, fullData.trip?.duration);
-          if (result.routePlan) {
-            markStep("weather", "done");
-            markStep("itinerary", "done");
-          }
+          markStep("weather", "done");
+          markStep("itinerary", "done");
           // Only transition if not already on results (destination event handles this)
-          if (screenRef.current !== "results") setScreenWithHistory("results");
+          if (screenRef.current !== "results") setScreenWithHistory("results", tripId);
           break;
         }
       }
     }, signal);
 
-    // Background safety fetches -- don't block results
-    if (!signal?.aborted) {
+    // Bundle fallbacks and streams without individual stop events finish here.
+    if (streamResult?.routePlan?.stops?.length) {
+      streamResult.routePlan.stops.forEach(stop => startSafety(streamResult, stop));
+    } else {
       startSafety(streamResult);
-
-      if (pets.length > 0) {
-        fetchPetSafetyInBackground(pets, parsed, streamResult, signal);
-      }
-
-      if (shouldFetchCarSeat(parsed)) {
-        fetchCarSeatInBackground(parsed.childrenAges, streamResult, signal);
-      }
-
     }
   }
 
@@ -496,74 +528,51 @@ export function useTrip() {
     markStep("packing", "done");
   }
 
-  async function fetchSafetyInBackground(parsed, tripResult, signal) {
-    markStep("safety", "active");
-    try {
-      const safetyResult = await getTravelSafety({
-        destination: parsed.destination,
-        childrenAges: parsed.childrenAges,
-        countryCode: tripResult?.trip?.countryCode || tripResult?.routePlan?.stops?.[0]?.countryCode || parsed.countryCode || "",
-        startDate: parsed.startDate,
-        endDate: parsed.endDate,
-      }, { signal });
-      if (signal?.aborted) return;
-      setSafetyData(safetyResult);
-    } catch (err) {
-      if (err.name === "AbortError" || signal?.aborted) return;
-      console.warn("Safety data error (non-blocking):", err.message);
-    }
-    markStep("safety", "done");
-  }
-
-  async function fetchCarSeatInBackground(childrenAges, tripResult, signal) {
-    try {
-      const children = childrenAges.map(age => ({ age }));
-      const result = await getCarSeatGuidance({
-        destination: tripResult?.trip?.destination || "",
-        jurisdictionCode: tripResult?.trip?.jurisdictionCode || "",
-        tripDate: tripResult?.trip?.startDate || "",
-        children,
-      }, { signal });
-      if (signal?.aborted) return;
-      setCarSeatData(result);
-    } catch (err) {
-      if (err.name === "AbortError" || signal?.aborted) return;
-      console.warn("Car seat data error (non-blocking):", err.message);
-    }
-  }
-
-  async function fetchPetSafetyInBackground(pets, parsed, tripResult, signal) {
-    try {
-      const countryCode = tripResult?.trip?.countryCode || "US";
-      // Compute distance from user's geolocation to destination for travel mode
-      let distMiles = null;
-      const tripLat = tripResult?.trip?.lat;
-      const tripLon = tripResult?.trip?.lon;
-      const originLat = parsed.originLat;
-      const originLon = parsed.originLon;
-      if (tripLat && tripLon && originLat && originLon) {
-        const toRad = (d) => (d * Math.PI) / 180;
-        const R = 3958.8;
-        const dLat = toRad(tripLat - originLat);
-        const dLon = toRad(tripLon - originLon);
-        const a = Math.sin(dLat / 2) ** 2 +
-          Math.cos(toRad(originLat)) * Math.cos(toRad(tripLat)) * Math.sin(dLon / 2) ** 2;
-        distMiles = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  async function fetchTripSafety(parsed, result, stop, signal) {
+    const route = result?.routePlan;
+    // Each result is keyed by the stop that requested it, including when a
+    // sibling request fails or completes later. Single trips keep their saved format.
+    const fetchForStop = async (request, setData) => {
+      try {
+        const value = await request();
+        if (signal?.aborted) return;
+        if (stop) {
+          setData(previous => ({ byStop: { ...previous?.byStop, [stop.id]: value } }));
+        } else {
+          setData(value);
+        }
+      } catch (err) {
+        if (err.name !== "AbortError" && !signal?.aborted) console.warn("Safety request failed:", err.message);
       }
-      const derivedMode = (distMiles && distMiles > 300) || (countryCode !== "US") ? "fly" : "drive";
-
-      const result = await petTravelCheck({
-        pets,
-        destination: parsed.destination,
-        countryCode,
-        travelMode: derivedMode,
-      }, { signal });
-      if (signal?.aborted) return;
-      setPetSafetyData(result);
-    } catch (err) {
-      if (err.name === "AbortError" || signal?.aborted) return;
-      console.warn("Pet safety data error (non-blocking):", err.message);
+    };
+    const trip = result?.trip || {};
+    const destination = stop ? stop.name : trip.destination || parsed.destination;
+    const country = stop ? stop.countryCode : trip.countryCode;
+    const countryCode = /^[a-z]{2}$/i.test(country || "") ? country.toUpperCase() : "";
+    // A single-destination bundle cannot establish the jurisdiction of a multi-stop route.
+    if (!countryCode || (!stop && ["multi_stop", "country_tour"].includes(parsed.tripShape))) return;
+    const startDate = stop?.arrivalDate || trip.startDate || parsed.startDate;
+    const endDate = stop?.departureDate || trip.endDate || parsed.endDate;
+    const options = { signal };
+    const requests = [fetchForStop(() => getTravelSafety({
+      destination, countryCode, startDate, endDate, childrenAges: parsed.childrenAges,
+    }, options), setSafetyData)];
+    if (shouldFetchCarSeat(parsed)) {
+      requests.push(fetchForStop(() => getCarSeatGuidance({
+        destination, countryCode, jurisdictionCode: (stop ? stop.regionCode : trip.jurisdictionCode) || "",
+        tripDate: startDate, children: parsed.childrenAges.map(age => ({ age })),
+      }, options), setCarSeatData));
     }
+    if (parsed.pets?.length) {
+      const mode = route?.transitLegs?.find(leg => leg.toStopId === stop?.id)?.mode;
+      const travelMode = stop
+        ? ({ flight: "fly", drive: "drive", train: "train" }[mode] || "unknown")
+        : singleTripPetMode(parsed, trip, countryCode);
+      requests.push(fetchForStop(() => petTravelCheck({
+        pets: parsed.pets, destination, countryCode, travelMode, startDate,
+      }, options), setPetSafetyData));
+    }
+    await Promise.all(requests);
   }
 
   const retryPacking = useCallback(async () => {
@@ -615,36 +624,55 @@ export function useTrip() {
       : prev));
   }, []);
 
+  useEffect(() => {
+    const cached = generatedCache.current;
+    if (!cached || !tripData?._complete || cached.id !== tripData._accountTripId || cached.owner !== owner) return;
+    const key = plannerKey(STORAGE_KEYS.trip, owner);
+    if (key) saveJSON(key, { ...tripData, packingList, safetyData, carSeatData, petSafetyData });
+  }, [owner, tripData, packingList, safetyData, carSeatData, petSafetyData]);
+
   const restoreSavedTrip = useCallback(({id,snapshot}) => {
     abortRef.current?.abort();
+    generatedCache.current = null;
     const data = snapshot.tripData;
     setTripData({...data,_complete:true,_accountTripId:id});
     setParsedInput(data.parsed || data.trip);
     setPackingList(data.packingList || null);
     setPackingError(null);
     setError(null);
-    setSafetyData(null);
-    setPetSafetyData(null);
-    setCarSeatData(null);
-    setProgress({itinerary:'done',weather:'done',packing:'done'});
-    setScreenWithHistory('results');
+    setSafetyData(data.safetyData || null);
+    setPetSafetyData(data.petSafetyData || null);
+    setCarSeatData(data.carSeatData || null);
+    setProgress({ resolve: 'done', itinerary: 'done', weather: 'done', packing: 'done', safety: 'done' });
+    finishedEntry.current = { id, owner: ownerRef.current };
+    setScreenWithHistory('results', id);
   },[setScreenWithHistory]);
 
-  const goBack = useCallback(() => {
-    // Abort background fetches before going back
-    if (abortRef.current) abortRef.current.abort();
-    setScreen("input");
-    setParsedInput(null);
-    setProgress({});
-    setError(null);
-    setPackingError(null);
+  const resumeTrip = () => {
+    const data = loadLocalTrip(owner);
+    if (data) {
+      const id = data._accountTripId || crypto.randomUUID();
+      restoreSavedTrip({ id, snapshot: { tripData: data } });
+      generatedCache.current = { id, owner };
+    }
+  };
+
+  const goBack = useCallback(({ endSession = false } = {}) => {
+    if (endSession || !finishedEntry.current) abortRef.current?.abort();
+    setScreenWithHistory("input");
+    if (!finishedEntry.current) {
+      setParsedInput(null);
+      setProgress({});
+      setError(null);
+      setPackingError(null);
+    }
     setRoutePrefetch({ tripRequestId: null, statusByStopId: {}, attractionsByStopId: {} });
-  }, []);
+  }, [setScreenWithHistory]);
 
   return {
     screen, tripInput, parsedInput, tripData, packingList, packingError, safetyData, petSafetyData, carSeatData, routePrefetch,
     progress, error, STEPS,
     submitTrip, confirmAges, selectDestination, confirmRouteTrip, goBack, retryPacking,
-    editPlan, undoPlanEdit, resetPlanEdits, restoreSavedTrip,
+    editPlan, undoPlanEdit, resetPlanEdits, restoreSavedTrip, resumeTrip,
   };
 }

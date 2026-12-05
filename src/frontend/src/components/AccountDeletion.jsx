@@ -95,13 +95,15 @@ export default function AccountDeletion({ client, user, onDeleted }) {
 
   return (
     <>
-      <button type="button" className={button + " text-red-800"} onClick={open}>
+      <button type="button" className={button + " text-conflict"} onClick={open}>
         Delete account
       </button>
       <dialog
+        role="dialog"
+        aria-modal="true"
         ref={dialog}
         aria-labelledby={heading}
-        className="ph-no-capture w-[min(94vw,28rem)] space-y-3 rounded-2xl p-5 shadow-xl overscroll-contain backdrop:bg-black/50 backdrop:overflow-hidden backdrop:overscroll-contain"
+        className="sr-dialog ph-no-capture w-[min(94vw,28rem)] space-y-3 rounded-2xl p-5 overscroll-contain"
       >
         <h3 id={heading} className="text-lg font-bold">
           Permanently delete your account?
@@ -210,7 +212,7 @@ export default function AccountDeletion({ client, user, onDeleted }) {
         <p role="status">{message}</p>
         <button
           type="button"
-          className={button + " bg-red-700 text-white"}
+          className={button + " bg-conflict text-white"}
           disabled={busy || sent}
           onClick={() => run(erase)}
         >

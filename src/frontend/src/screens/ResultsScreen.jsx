@@ -1,3 +1,5 @@
+import { safeText } from "../utils/safeRender.js";
+import { navigateTabs } from "../utils/tabNavigation.js";
 import WebMcpExperiment from "../webmcp/Experiment.jsx";
 import { useState, useMemo } from "react";
 import HeroTile from "../components/mosaic/HeroTile";
@@ -14,7 +16,7 @@ import { Icon } from "../components/Icon.jsx";
 import { pointsFromActivities, pointsFromStops, toMapPoint } from "../utils/mapGeometry.js";
 import { calendarEventCount, downloadIcs } from "../utils/calendarExport.js";
 import { buildReportMailto } from "../utils/reportProblem.js";
-import { carSeatCard, carSeatRowCount } from "../utils/carSeatPresentation.js";
+import { carSeatRowCount } from "../utils/carSeatPresentation.js";
 
 function resolveItinerary(rawDays, suggestedActivities) {
   if (!rawDays || rawDays.length === 0) return [];
@@ -77,63 +79,30 @@ function TabButton({ id, activeTab, setActiveTab, icon, label, count }) {
   const active = activeTab === id;
   return (
     <button
+      role="tab"
+      id={`trip-tab-${id}`}
+      aria-controls={`trip-panel-${id}`}
+      tabIndex={active ? 0 : -1}
       aria-selected={active}
       onClick={() => setActiveTab(id)}
-      className={`inline-flex items-center gap-2 px-4 sm:px-5 py-3 text-sm font-medium cursor-pointer transition border-b-2 -mb-px ${
+      className={`inline-flex items-center gap-2 px-4 sm:px-5 py-3 text-sm font-semibold cursor-pointer transition border-b-2 -mb-px ${
         active
-          ? "border-meadow-600 text-meadow-700 font-semibold"
-          : "border-transparent text-gray-500 hover:text-gray-800"
+          ? "border-[#0F6B40] text-[#0F6B40]"
+          : "border-transparent text-[#5C6E63] hover:text-[#102018]"
       }`}
     >
-      <Icon name={icon} size={14} />
+      <Icon name={icon} size={15} />
       {label}
       {count != null && count > 0 && (
         <span
-          className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-semibold ${
-            active ? "bg-meadow-600 text-white" : "bg-gray-100 text-gray-600"
+          className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-mono font-bold ${
+            active ? "bg-[#0F6B40] text-white" : "bg-[#F2F5F1] text-[#3E5247]"
           }`}
         >
           {count}
         </span>
       )}
     </button>
-  );
-}
-
-function FeedbackRow({ onFeedback }) {
-  const [sent, setSent] = useState(null);
-  const send = (dir) => {
-    setSent(dir);
-    onFeedback?.(dir);
-  };
-  if (sent) {
-    return (
-      <div className="mt-4 rounded-2xl border border-meadow-200 bg-meadow-50/60 p-4 text-center">
-        <p className="text-[13px] text-meadow-800 font-medium">
-          Thanks — we&rsquo;ll use this next time.
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4">
-      <p className="text-[13px] font-semibold text-gray-900">Did this feel right?</p>
-      <p className="text-[12px] text-gray-500 mt-0.5">Your signal tunes the next plan we build for you.</p>
-      <div className="flex gap-2 mt-3">
-        <button
-          onClick={() => send("more")}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium text-gray-800 bg-gray-50 hover:bg-meadow-50 hover:text-meadow-800 border border-gray-200 hover:border-meadow-300 rounded-xl px-3 py-2 transition"
-        >
-          <Icon name="heart" size={13} /> More like this
-        </button>
-        <button
-          onClick={() => send("less")}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium text-gray-800 bg-gray-50 hover:bg-red-50 hover:text-red-800 border border-gray-200 hover:border-red-200 rounded-xl px-3 py-2 transition"
-        >
-          <Icon name="x" size={13} /> Less like this
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -190,6 +159,83 @@ function LoadingBanner({ progress, steps }) {
   );
 }
 
+const COACH_KEY = "sr:tabsCoachSeen";
+
+function shouldShowTabsCoach(readOnly) {
+  if (readOnly || typeof window === "undefined") return false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("coach") === "1") return true;
+  try {
+    return localStorage.getItem(COACH_KEY) !== "1";
+  } catch {
+    return false;
+  }
+}
+
+function SafetyTickerStrip({ destination, safetyData, petSafetyData, progress, onOpenSafety }) {
+  const [paused, setPaused] = useState(false);
+  const items = [];
+  if (safetyData && safetyData.source !== "fallback") {
+    if (safetyData.emergencyNumber) items.push(`Emergency: ${safetyData.emergencyNumber}`);
+    (safetyData.healthTips || []).slice(0, 2).forEach((t) => items.push(t));
+    (safetyData.familyTips || []).slice(0, 2).forEach((t) => items.push(t));
+    (safetyData.localCustoms || []).slice(0, 1).forEach((t) => items.push(t));
+  }
+  if (petSafetyData?.summary) items.push(`Pet tip: ${petSafetyData.summary}`);
+
+  const hasItems = items.length > 0;
+  const fallbackText =
+    progress?.safety === "done"
+      ? "Safety guidance is unavailable. Check local sources before travel."
+      : "Gathering location-specific safety & car-seat guidance…";
+
+  return (
+    <section
+      className="mt-2 rounded-xl border border-[#C2D0C5] bg-[#E5FAEE]/75 px-3 py-1.5 flex items-center gap-3"
+      aria-label="Safety for your trip"
+      aria-live="polite"
+    >
+      <span className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-[#0F6B40] text-white px-2.5 py-0.5 text-[11px] font-mono font-bold uppercase tracking-wider">
+        <Icon name="shield" size={11} />
+        Safety{destination ? ` · ${destination.split(",")[0]}` : ""}
+      </span>
+
+      {hasItems ? (
+        <div className="sr-ticker-viewport flex-1 min-w-0" data-paused={paused}>
+          <div className="sr-ticker-track text-[12.5px] font-medium text-[#102018]">
+            {[0, 1].map((dup) => (
+              <div key={dup} className="flex items-center gap-6 shrink-0" aria-hidden={dup === 1}>
+                {items.map((tip, i) => (
+                  <span key={`${dup}-${i}`} className="inline-flex items-center gap-2 whitespace-nowrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#19A95E] shrink-0" />
+                    {safeText(tip)}
+                  </span>
+                ))}
+                <span className="text-[11px] text-[#3E5247] whitespace-nowrap">
+                  AI-generated guidance — verify locally
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="flex-1 min-w-0 text-[12.5px] text-[#3E5247] truncate">{fallbackText}</p>
+      )}
+
+      {hasItems && <button type="button" className="sr-motion-control text-xs font-semibold text-[#0F6B40]" onClick={() => setPaused(!paused)} aria-label={paused ? "Play safety ticker" : "Pause safety ticker"}>
+        {paused ? "Play" : "Pause"}
+      </button>}
+      <button
+        type="button"
+        onClick={onOpenSafety}
+        className="shrink-0 text-[12px] font-semibold text-[#0F6B40] hover:text-[#0B5432] underline underline-offset-2 cursor-pointer whitespace-nowrap"
+      >
+        View all safety tips
+      </button>
+    </section>
+  );
+}
+
 export default function ResultsScreen({
   tripData,
   parsedInput,
@@ -197,9 +243,9 @@ export default function ResultsScreen({
   packingError,
   error,
   onRetry,
-  safetyData,
-  petSafetyData,
-  carSeatData,
+  safetyData: tripSafety,
+  petSafetyData: tripPetSafety,
+  carSeatData: tripCarSeat,
   enrichedData,
   enrich,
   onGoBack,
@@ -213,8 +259,23 @@ export default function ResultsScreen({
   belowHeader = null,
 }) {
   const [activeTab, setActiveTab] = useState("plan");
+  const [showTabsCoach, setShowTabsCoach] = useState(() => shouldShowTabsCoach(readOnly));
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [activeDayMap, setActiveDayMap] = useState({ activities: [], day: null, dayIndex: 0 });
+
+  const dismissCoach = () => {
+    setShowTabsCoach(false);
+    try {
+      localStorage.setItem(COACH_KEY, "1");
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handleSelectTab = (tabId) => {
+    setActiveTab(tabId);
+    if (tabId !== "plan" && showTabsCoach) dismissCoach();
+  };
 
   const forecast = useMemo(() => {
     const direct = tripData?.weather?.forecast || tripData?.weather;
@@ -226,6 +287,13 @@ export default function ResultsScreen({
     );
   }, [tripData?.weather, tripData?.routePlan, tripData?.stopWeather]);
   const routePlan = tripData?.routePlan || null;
+  const [safetyStopId, setSafetyStopId] = useState(null);
+  const safetyStop = routePlan?.stops?.find(stop => stop.id === safetyStopId) || routePlan?.stops?.[0];
+  // Older saved routes contain one unscoped response. Only display advice
+  // associated with this stop, even when an old response is present.
+  const safetyData = safetyStop ? tripSafety?.byStop?.[safetyStop.id] : tripSafety;
+  const petSafetyData = safetyStop ? tripPetSafety?.byStop?.[safetyStop.id] : tripPetSafety;
+  const carSeatData = safetyStop ? tripCarSeat?.byStop?.[safetyStop.id] : tripCarSeat;
   const stopWeather = tripData?.stopWeather || {};
   const rawItinerary =
     tripData?.tripPlan?.dailyItinerary ||
@@ -240,7 +308,7 @@ export default function ResultsScreen({
   );
   const destination =
     tripData?.parsed?.destination || tripData?.trip?.destination;
-  const hasPets = (tripData?.trip?.pets?.length || parsedInput?.pets?.length || 0) > 0;
+  const hasPets = (tripData?.trip?.pets?.length || tripData?.parsed?.pets?.length || parsedInput?.pets?.length || 0) > 0;
   const carSeatSkipped = !!(tripData?.parsed?.carSeatSuppressed || parsedInput?.carSeatSuppressed);
   const childCount = tripData?.parsed?.childrenAges?.length || parsedInput?.childrenAges?.length || 0;
   const routeMapPoints = useMemo(() => pointsFromStops(routePlan?.stops || []), [routePlan]);
@@ -304,66 +372,69 @@ export default function ResultsScreen({
           <button onClick={onGoBack} className="font-semibold underline">Edit trip</button>
         </div>
       </div>}
-      {/* Tab bar — three tabs, line icons, count badges (F4) */}
-      <div
-        className="flex gap-0 border-b border-gray-200 px-3 sm:px-4 sticky top-[57px] z-20 bg-[#f9fafb]/95 backdrop-blur-sm"
-      >
-        <TabButton id="plan" activeTab={activeTab} setActiveTab={setActiveTab} icon="calendar" label="Plan" />
-        {(!readOnly || packingList) && <TabButton id="pack" activeTab={activeTab} setActiveTab={setActiveTab} icon="bag" label="Pack" count={packCount} />}
-        {!readOnly && <TabButton id="safety" activeTab={activeTab} setActiveTab={setActiveTab} icon="shield" label="Safety" count={safetyCount} />}
+      <div className="px-2.5 pt-2.5 sm:px-3.5">
+        <HeroTile tripData={tripData} parsedInput={parsedInput} onEdit={readOnly ? undefined : onGoBack} hideTravelers={readOnly} />
+        {belowHeader}
+      </div>
+      {/* Tab bar — valid ARIA tablist, Bright Sunlit Botanical */}
+      <div className="relative sticky top-[61px] z-20 bg-[#FCFBF7] border-b border-[#E1E8E2]">
+        <div
+          className="flex items-center justify-between gap-2 px-3 sm:px-4"
+        >
+          <div role="tablist" aria-label="Trip sections" onKeyDown={navigateTabs} className="flex gap-0">
+            <TabButton id="plan" activeTab={activeTab} setActiveTab={handleSelectTab} icon="calendar" label="Plan" />
+            {(!readOnly || packingList) && <TabButton id="pack" activeTab={activeTab} setActiveTab={handleSelectTab} icon="bag" label="Pack" count={packCount} />}
+            {!readOnly && <TabButton id="safety" activeTab={activeTab} setActiveTab={handleSelectTab} icon="shield" label="Safety" count={safetyCount} />}
+          </div>
+          {!readOnly && tripData?._complete && calendarEventCount(scheduledItinerary) > 0 && (
+            <button
+              type="button"
+              onClick={() => downloadIcs({ days: scheduledItinerary, destination })}
+              className="hidden sm:inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#0F6B40] hover:bg-[#E5FAEE] border border-[#C2D0C5] rounded-lg px-2.5 py-1 transition cursor-pointer"
+            >
+              <Icon name="calendar" size={12} /> Add to calendar
+            </button>
+          )}
+        </div>
+
+        {/* First-time guided coachmark pointing to Pack & Safety tabs */}
+        {showTabsCoach && activeTab === "plan" && (
+          <div
+            role="note"
+            className="sr-coach-pop absolute left-28 sm:left-32 top-full mt-2 z-30 max-w-sm bg-[#102018] text-white rounded-2xl px-3.5 py-2.5 border border-[#19A95E]/40 flex items-center gap-3"
+          >
+            <svg width="26" height="22" viewBox="0 0 26 22" fill="none" aria-hidden="true" className="shrink-0 -mt-1 text-[#F4A61D]">
+              <path d="M4 18C6 10 12 6 20 5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+              <path d="M15 2L21 5L16 10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <p className="text-[12px] leading-snug text-[#F2F5F1]">
+              Don&rsquo;t miss <strong className="text-[#F4A61D]">Pack</strong> for weather-smart gear &amp;{" "}
+              <strong className="text-[#E5FAEE]">Safety</strong> for car-seat and pet rules.
+            </p>
+            <button
+              type="button"
+              onClick={dismissCoach}
+              className="shrink-0 text-[11px] font-semibold bg-white/15 hover:bg-white/25 text-white rounded-lg px-2.5 py-1 cursor-pointer transition"
+            >
+              Got it
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Plan tab */}
       {activeTab === "plan" && (
-        <div className="p-3 sm:p-4">
-          {/* Compact header — retires gradient hero (F4) */}
-          <HeroTile
-            tripData={tripData}
-            parsedInput={parsedInput}
-            onEdit={readOnly ? undefined : onGoBack}
-            hideTravelers={readOnly}
-          />
-          {belowHeader}
-
+        <div id="trip-panel-plan" role="tabpanel" aria-labelledby="trip-tab-plan" tabIndex={0} className="p-2.5 sm:p-3.5">
+          {/* Slim horizontal scrolling safety ticker strip — saves ~120px vertical space */}
           {!readOnly && (
-            <div className="mt-2 flex items-center gap-x-4 gap-y-1 flex-wrap px-1">
-              {tripData?._complete && calendarEventCount(scheduledItinerary) > 0 && (
-                <button
-                  type="button"
-                  onClick={() => downloadIcs({ days: scheduledItinerary, destination })}
-                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-meadow-700 hover:text-meadow-800"
-                >
-                  <Icon name="calendar" size={13} /> Add to calendar
-                </button>
-              )}
-              <a
-                href={buildReportMailto({
-                  destination,
-                  startDate: tripData?.parsed?.startDate,
-                  endDate: tripData?.parsed?.endDate,
-                })}
-                className="inline-flex items-center gap-1.5 text-[13px] text-gray-500 hover:text-gray-800 underline underline-offset-2"
-              >
-                Report a problem with this plan
-              </a>
-            </div>
+            <SafetyTickerStrip
+              destination={safetyStop?.name || destination}
+              safetyData={safetyData}
+              petSafetyData={petSafetyData}
+              progress={progress}
+              onOpenSafety={() => handleSelectTab("safety")}
+            />
           )}
-
-          {!readOnly && <section className="mt-3 rounded-2xl border border-meadow-200 bg-meadow-50 p-4" aria-label="Safety for your trip" aria-live="polite">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="font-semibold text-meadow-900">Safety for {destination || "your trip"}</h3>
-              <button onClick={() => setActiveTab("safety")} className="shrink-0 text-sm font-semibold text-meadow-800 underline">View all safety tips</button>
-            </div>
-            {safetyData && safetyData.source !== "fallback" ? (
-              <>
-                {safetyData.emergencyNumber && <p className="mt-2 text-sm text-gray-800">Emergency: {safetyData.emergencyNumber}</p>}
-                <ul className="mt-2 space-y-1 text-sm text-gray-800">
-                  {[...(safetyData.healthTips || []).slice(0, 1), ...(safetyData.localCustoms || []).slice(0, 1)].map((tip, i) => <li key={i}>{tip}</li>)}
-                </ul>
-                <p className="mt-2 text-xs text-gray-600">AI-generated guidance — verify locally</p>
-              </>
-            ) : <p className="mt-2 text-sm text-gray-700">{progress?.safety === "done" ? "Safety guidance is unavailable. Check local sources before travel." : "Gathering location-specific guidance…"}</p>}
-          </section>}
 
           {routePlan && (
             <div className="mt-3 space-y-3">
@@ -382,12 +453,13 @@ export default function ResultsScreen({
           )}
 
           {/* Itinerary with weather folded into the day header (F4) */}
-          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)] lg:items-start">
+          <div className="mt-3 sr-workspace-grid">
             <ItineraryTile
               dailyItinerary={dailyItinerary}
               scheduledItinerary={scheduledItinerary}
               forecast={forecast}
               onActivityTap={handleActivityTap}
+              initialDay={activeDayMap.dayIndex}
               onDayChange={(activities, day, dayIndex) => setActiveDayMap({ activities, day, dayIndex })}
               hasPets={hasPets}
               totalChunks={tripData?._totalChunks || 1}
@@ -405,13 +477,14 @@ export default function ResultsScreen({
               isEdited={!!tripData?._generatedItinerary}
             />
             <PremiumRouteMap
+              compact
               eyebrow="Day map"
               title={`Day ${activeDayMap.day?.routeDay || (activeDayMap.dayIndex || 0) + 1} route`}
               points={activeDayPoints}
               fallbackCenter={activeDayFallbackCenter}
               routeMeta={activeDayMap.day?.routeMeta || null}
               minHeight="min-h-[440px]"
-              className="lg:sticky lg:top-28"
+              className="sr-workspace-aside"
             />
           </div>
 
@@ -423,16 +496,31 @@ export default function ResultsScreen({
             />
           </div>
 
-          {/* Feedback — bottom of Plan (F5) */}
-          {!readOnly && <FeedbackRow />}
+          {/* Feedback & Report problem — bottom of Plan (F5) */}
+          {!readOnly && (
+            <>
+              <div className="mt-3 text-center">
+                <a
+                  href={buildReportMailto({
+                    destination,
+                    startDate: tripData?.parsed?.startDate,
+                    endDate: tripData?.parsed?.endDate,
+                  })}
+                  className="inline-flex items-center gap-1.5 text-[12px] text-[#5C6E63] hover:text-[#102018] underline underline-offset-2"
+                >
+                  Report a problem with this plan
+                </a>
+              </div>
+            </>
+          )}
         </div>
       )}
 
       {/* Pack tab */}
       {activeTab === "pack" && (
-        <div>
+        <div id="trip-panel-pack" role="tabpanel" aria-labelledby="trip-tab-pack" tabIndex={0}>
           {packingList ? (
-            <PackingChecklist packingList={packingList} readOnly={readOnly} />
+            <PackingChecklist key={tripData?._accountTripId || "shared"} tripId={tripData?._accountTripId} packingList={packingList} readOnly={readOnly} />
           ) : packingError ? (
             <div className="p-8 text-center text-gray-500" role="alert">
               <div className="mx-auto w-10 h-10 flex items-center justify-center rounded-full bg-red-50 text-red-600 mb-3">
@@ -453,7 +541,7 @@ export default function ResultsScreen({
               <div className="mx-auto w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 mb-3">
                 <Icon name="bag" size={18} />
               </div>
-              <p className="font-medium">Generating packing list&hellip;</p>
+              <p className="font-medium">{progress?.packing === "done" ? "No packing list was saved with this trip." : "Generating packing list…"}</p>
             </div>
           )}
         </div>
@@ -461,21 +549,35 @@ export default function ResultsScreen({
 
       {/* Safety tab — F4: own tab, not a bottom tile on Plan */}
       {activeTab === "safety" && (
-        <div className="p-3 sm:p-4 space-y-3">
-          <SafetyTile safetyData={safetyData} />
-          <CarSeatCard carSeatData={carSeatData} destination={destination} skipped={carSeatSkipped} />
-          {petSafetyData && <PetSafetyTile petSafetyData={petSafetyData} />}
-          {!safetyData && !carSeatCard(carSeatData, destination) && !carSeatSkipped && !petSafetyData && (
-            <div className="p-8 text-center text-gray-500">
-              <div className="mx-auto w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 mb-3">
-                <Icon name="shield" size={18} />
-              </div>
-              <p className="font-medium">{progress?.safety === "done" ? "Safety guidance is unavailable. Try generating the trip again." : "Gathering safety info…"}</p>
-            </div>
-          )}
+        <div id="trip-panel-safety" role="tabpanel" aria-labelledby="trip-tab-safety" tabIndex={0} className="sr-workspace-grid p-3 sm:p-4">
+          <div className="space-y-3">
+            {safetyStop && (
+              <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
+                Safety destination
+                <select className="rounded-lg border border-line bg-white px-3 py-2" value={safetyStop.id} onChange={event => setSafetyStopId(event.target.value)}>
+                  {routePlan.stops.map(stop => <option key={stop.id} value={stop.id}>{stop.name}{stop.countryCode ? ` (${stop.countryCode})` : ""}</option>)}
+                </select>
+              </label>
+            )}
+            {safetyData && <SafetyTile safetyData={safetyData} />}
+            {!safetyData && <p className="rounded-xl border border-line bg-white p-4 text-sm text-ink-secondary">{progress?.safety === "done" ? "Destination safety guidance is unavailable." : "Gathering safety info…"}</p>}
+          </div>
+          <aside className="sr-workspace-aside space-y-3">
+            <CarSeatCard carSeatData={carSeatData} destination={safetyStop?.name || destination} skipped={carSeatSkipped} />
+            {progress?.safety === "done" && childCount > 0 && !carSeatSkipped && !carSeatData && (
+              <p className="text-sm text-ink-secondary">Car seat guidance is unavailable for this destination.</p>
+            )}
+            {progress?.safety === "done" && hasPets && !petSafetyData && (
+              <p className="text-sm text-ink-secondary">Pet travel guidance is unavailable for this destination.</p>
+            )}
+            {petSafetyData && <PetSafetyTile petSafetyData={petSafetyData} />}
+          </aside>
         </div>
       )}
 
+      {["plan", ...(!readOnly || packingList ? ["pack"] : []), ...(!readOnly ? ["safety"] : [])]
+        .filter(id => id !== activeTab)
+        .map(id => <div key={id} role="tabpanel" id={`trip-panel-${id}`} aria-labelledby={`trip-tab-${id}`} hidden />)}
       <ActivityDetailPanel
         activity={selectedActivity}
         placesData={selectedKey ? enrichedData?.[selectedKey] : null}

@@ -97,7 +97,7 @@ test.describe("children's ages question", () => {
     await page.getByRole("heading", { name: /Maui, Hawaii/i, level: 2 }).waitFor({ timeout: 15000 });
     await expect(page.getByText(/1 kid\b/)).toBeVisible();
     await expect(page.getByText(/age 5/)).toHaveCount(0);
-    await page.getByRole("button", { name: /Safety/ }).first().click();
+    await page.getByRole("tab", { name: /Safety/ }).first().click();
     await expect(page.getByText(/No car seat guidance, because the children.s ages weren.t given/)).toBeVisible();
     expect(seen.carSeat).toHaveLength(0);
   });
@@ -131,12 +131,12 @@ test.describe("editing the plan", () => {
     await page.getByRole("menuitem", { name: /Day 2/ }).click();
     await expect(page.getByRole("button", { name: "View details for Road to Hana" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: /Mon, Apr 13/i }).click();
+    await page.getByRole("tab", { name: /Mon, Apr 13/i }).click();
     await expect(page.getByRole("button", { name: "View details for Road to Hana" })).toBeVisible();
 
     await page.getByRole("button", { name: "Back to original plan" }).click();
     await expect(page.getByRole("button", { name: "View details for Road to Hana" })).toHaveCount(0);
-    await page.getByRole("button", { name: /Sun, Apr 12/i }).click();
+    await page.getByRole("tab", { name: /Sun, Apr 12/i }).click();
     await expect(page.getByRole("button", { name: "View details for Road to Hana" })).toBeVisible();
   });
 

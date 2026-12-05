@@ -8,6 +8,11 @@ const PATHS = {
   bag: "M6 7h12l-1 13H7L6 7z|M9 7V5a3 3 0 116 0v2",
   shield: "M12 3l9 4v5c0 5-4 9-9 10-5-1-9-5-9-10V7l9-4z",
   clock: "M12 8v4l3 2|M12 22a10 10 0 100-20 10 10 0 000 20z",
+  umbrella: "M2 12a10 10 0 0120 0c-2-2-4-2-6 0-2-2-6-2-8 0-2-2-4-2-6 0z|M12 2v-1M12 11v8a2 2 0 004 0",
+  fish: "M3 12c4-7 10-7 14-2l4-3v10l-4-3c-4 5-10 5-14-2z|M7 11h.1",
+  pastry: "M2 10l4 1 3-5 6-1 3 4 4 1-2 7-4-2-5 2-5-2-3 2z|M9 6l2 11M15 5l1 10",
+  bowl: "M3 12h18a9 9 0 01-18 0z|M7 4c3 3-2 3 1 5M12 2c3 3-2 3 1 5M17 4c3 3-2 3 1 5",
+  compass: "M22 12a10 10 0 11-20 0 10 10 0 0120 0z|M16 8l-3 5-5 3 3-5 5-3z",
   sun: "M12 4V2M12 22v-2M4 12H2M22 12h-2M6 6L4 4M20 20l-2-2M6 18l-2 2M20 4l-2 2|M12 18a6 6 0 100-12 6 6 0 000 12z",
   cloud: "M6 18h12a4 4 0 000-8 6 6 0 10-12 2 4 4 0 000 6z",
   rain: "M6 14h12a4 4 0 000-8 6 6 0 10-12 2 4 4 0 000 6z|M8 18v2M12 18v3M16 18v2",
@@ -40,7 +45,7 @@ const PATHS = {
   documents: "M6 2h9l5 5v15H6z|M15 2v5h5M9 13h6M9 17h6",
 };
 
-export function Icon({ name, size = 16, stroke = 1.5, className = "", ...rest }) {
+export function Icon({ name, size = 16, stroke = 2, className = "", ...rest }) {
   const raw = PATHS[name];
   if (!raw) return null;
   const segments = raw.split("|");
@@ -70,7 +75,7 @@ export function weatherIconName(condition) {
   if (!condition) return "partly";
   const c = condition.toLowerCase();
   if (c.includes("thunder") || c.includes("storm")) return "storm";
-  if (c.includes("rain") || c.includes("shower")) return "rain";
+  if (c.includes("rain") || c.includes("shower")) return "umbrella";
   if (c.includes("snow")) return "snow";
   if (c.includes("fog") || c.includes("mist")) return "fog";
   if (c.includes("partly") || c.includes("partial")) return "partly";
@@ -82,6 +87,8 @@ export function weatherIconName(condition) {
 export function categoryIconName(category) {
   if (!category) return "pin";
   const c = String(category).toLowerCase();
+  if (c.includes("aquarium")) return "fish";
+  if (c.includes("baker") || c.includes("pastry")) return "pastry";
   if (c.includes("beach") || c.includes("water")) return "beach";
   if (c.includes("hik") || c.includes("mountain")) return "mountain";
   if (c.includes("museum") || c.includes("castle") || c.includes("historic")) return "castle";
@@ -89,8 +96,8 @@ export function categoryIconName(category) {
   if (c.includes("camp")) return "camping";
   if (c.includes("cruise")) return "cruise";
   if (c.includes("shopping") || c.includes("shop")) return "bag";
-  if (c.includes("park")) return "mountain";
-  if (c.includes("food") || c.includes("dining") || c.includes("restaurant")) return "food";
+  if (c.includes("park")) return "paw";
+  if (c.includes("food") || c.includes("dining") || c.includes("restaurant")) return "bowl";
   if (c.includes("city") || c.includes("urban")) return "city";
   return "pin";
 }

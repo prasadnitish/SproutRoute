@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Icon, weatherIconName } from "../Icon.jsx";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH_NAMES = [
@@ -16,17 +17,16 @@ function formatDayLabel(dateStr) {
   };
 }
 
-function weatherEmoji(condition) {
-  if (!condition) return "\u{1F324}";
-  const c = condition.toLowerCase();
-  if (c.includes("rain") || c.includes("shower")) return "\u{1F327}";
-  if (c.includes("snow")) return "\u{2744}";
-  if (c.includes("cloud") || c.includes("overcast")) return "\u{2601}";
-  if (c.includes("partly") || c.includes("partial")) return "\u{26C5}";
-  if (c.includes("sun") || c.includes("clear")) return "\u{2600}";
-  if (c.includes("thunder") || c.includes("storm")) return "\u{26C8}";
-  if (c.includes("fog") || c.includes("mist")) return "\u{1F32B}";
-  return "\u{1F324}";
+function WeatherSymbol({ condition }) {
+  const name = weatherIconName(condition);
+  const tone = name === "sun" || name === "partly"
+    ? "bg-[var(--sr-sun-soft)] text-[var(--sr-sun-ink)]"
+    : "bg-[var(--sr-sky-soft)] text-[var(--sr-sky-ink)]";
+  return (
+    <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full ${tone}`}>
+      <Icon name={name} stroke={2} />
+    </span>
+  );
 }
 
 function isHistoricalForecast(forecast, tripStart) {
@@ -44,11 +44,11 @@ export default function WeatherTile({ forecast, tripStart }) {
 
   if (!forecast || forecast.length === 0) {
     return (
-      <div className="bg-white border border-gray-200 rounded-2xl p-4 h-full">
-        <p className="text-xs uppercase tracking-wide font-semibold text-meadow-600 mb-2">
-          {"\u{1F324}"} Weather
+      <div className="bg-[var(--sr-surface)] border border-[var(--sr-border)] rounded-2xl p-4 h-full">
+        <p className="text-xs uppercase tracking-wide font-semibold text-[var(--sr-emerald-deep)] mb-2">
+          Weather
         </p>
-        <p className="text-sm text-gray-400">Weather data unavailable</p>
+        <p className="text-sm text-[var(--sr-ink-muted)]">Weather data unavailable</p>
       </div>
     );
   }
@@ -58,20 +58,19 @@ export default function WeatherTile({ forecast, tripStart }) {
   const highTemp = first.high ?? first.highTemp ?? first.temperature ?? "--";
   const conditions =
     first.conditions ?? first.condition ?? first.shortForecast ?? "";
-  const emoji = first.emoji ?? weatherEmoji(conditions);
 
   const showAll = expanded || forecast.length <= COMPACT_DAYS;
   const visibleDays = showAll ? forecast : forecast.slice(0, COMPACT_DAYS);
 
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl p-4 h-full flex flex-col">
+    <div className="bg-[var(--sr-surface)] border border-[var(--sr-border)] rounded-2xl p-4 h-full flex flex-col">
       {/* Label */}
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs uppercase tracking-wide font-semibold text-meadow-600">
-          {"\u{1F324}"} Weather
+        <p className="text-xs uppercase tracking-wide font-semibold text-[var(--sr-emerald-deep)]">
+          Weather
         </p>
         {mismatch && (
-          <span className="text-[10px] bg-amber-50 text-amber-600 rounded-full px-2 py-0.5">
+          <span className="text-[10px] bg-[var(--sr-sun-soft)] text-[var(--sr-sun-ink)] rounded-full px-2 py-0.5">
             Historical avg
           </span>
         )}
@@ -79,12 +78,12 @@ export default function WeatherTile({ forecast, tripStart }) {
 
       {/* Compact: inline temp + condition */}
       <div className="flex items-center gap-2 mb-1">
-        <span className="text-2xl font-display font-extrabold text-meadow-700">
+        <span className="text-2xl font-display font-extrabold text-[var(--sr-emerald-deep)]">
           {highTemp}&deg;
         </span>
-        <span className="text-xl">{emoji}</span>
+        <WeatherSymbol condition={conditions} />
         {conditions && (
-          <span className="text-xs text-gray-500">{conditions}</span>
+          <span className="text-xs text-[var(--sr-ink-muted)]">{conditions}</span>
         )}
       </div>
 
@@ -95,7 +94,6 @@ export default function WeatherTile({ forecast, tripStart }) {
           const lo = day.low ?? day.lowTemp ?? "";
           const cond =
             day.conditions ?? day.condition ?? day.shortForecast ?? "";
-          const dayEmoji = day.emoji ?? weatherEmoji(cond);
           const { day: dayName, date } = formatDayLabel(day.date);
 
           return (
@@ -103,16 +101,16 @@ export default function WeatherTile({ forecast, tripStart }) {
               key={i}
               className={`min-w-[48px] text-center rounded-xl py-1.5 px-1 flex-shrink-0 transition ${
                 i === 0
-                  ? "bg-meadow-50 border border-meadow-200"
-                  : "bg-gray-50"
+                  ? "bg-[var(--sr-emerald-soft)] border border-[var(--sr-border)]"
+                  : "bg-[var(--sr-tonal)]"
               }`}
             >
-              <p className="text-[10px] font-bold text-gray-700">{dayName}</p>
-              <p className="text-[9px] text-gray-400 leading-tight">{date}</p>
-              <p className="text-sm my-0.5">{dayEmoji}</p>
-              <p className="text-xs font-bold text-gray-700">{hi}&deg;</p>
+              <p className="text-[10px] font-bold text-[var(--sr-ink-secondary)]">{dayName}</p>
+              <p className="text-[9px] text-[var(--sr-ink-muted)] leading-tight">{date}</p>
+              <p className="text-sm my-0.5"><WeatherSymbol condition={cond} /><span className="sr-only">{cond}</span></p>
+              <p className="text-xs font-bold text-[var(--sr-ink-secondary)]">{hi}&deg;</p>
               {lo !== "" && (
-                <p className="text-[10px] text-gray-400">{lo}&deg;</p>
+                <p className="text-[10px] text-[var(--sr-ink-muted)]">{lo}&deg;</p>
               )}
             </div>
           );
@@ -122,8 +120,10 @@ export default function WeatherTile({ forecast, tripStart }) {
       {/* Show all / collapse toggle */}
       {forecast.length > COMPACT_DAYS && (
         <button
-          onClick={() => setExpanded(!expanded)}
-          className="text-xs text-meadow-600 hover:text-meadow-800 mt-1 cursor-pointer self-end"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(value => !value)}
+          className="text-xs text-[var(--sr-emerald-deep)] hover:text-[var(--sr-emerald-pressed)] mt-1 min-h-11 min-w-11 cursor-pointer self-end"
         >
           {expanded ? "Show less" : `Show all ${forecast.length} days`}
         </button>

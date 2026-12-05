@@ -50,7 +50,10 @@ export function buildSSEBody(overrides?: {
   return events.join("\n");
 }
 
-export async function mockAllApis(page: Page, opts: { aiConsent?: boolean } = {}): Promise<void> {
+export async function mockAllApis(page: Page, opts: { aiConsent?: boolean; firstVisit?: boolean } = {}): Promise<void> {
+  if (!opts.firstVisit) {
+    await page.addInitScript(() => localStorage.setItem("sr:tabsCoachSeen", "1"));
+  }
   // The AI data consent sheet is answered already, unless a test wants to see it.
   if (opts.aiConsent !== false) {
     await page.addInitScript(() => {

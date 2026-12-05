@@ -1,4 +1,4 @@
-import { Icon } from "../Icon.jsx";
+import { Icon, weatherIconName } from "../Icon.jsx";
 import { showsChildAges } from "../../utils/childAges.js";
 
 function formatDate(dateStr) {
@@ -17,8 +17,9 @@ export default function HeroTile({ tripData, parsedInput, onEdit, hideTravelers 
   const childrenAges =
     tripData?.parsed?.childrenAges || parsedInput?.childrenAges || [];
   const vibe = tripData?.parsed?.vibe || parsedInput?.vibe;
-  const countryCode =
-    tripData?.trip?.countryCode || parsedInput?.countryCode || "US";
+  const weather = tripData?.weather?.forecast?.[0];
+  const condition = weather?.conditions || weather?.condition || weather?.shortForecast;
+  const pets = tripData?.parsed?.pets || parsedInput?.pets || tripData?.trip?.pets || [];
 
   let durationLabel = "";
   if (startDate && endDate) {
@@ -49,32 +50,40 @@ export default function HeroTile({ tripData, parsedInput, onEdit, hideTravelers 
       : "");
 
   return (
-    <section className="bg-white border border-gray-200 rounded-2xl px-5 py-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-[11px] font-mono uppercase tracking-[0.15em] text-gray-400 mb-0.5 inline-flex items-center gap-1.5">
-            <Icon name="pin" size={11} /> Your trip
-          </p>
-          <h2 className="font-display font-bold text-[24px] md:text-[28px] leading-tight tracking-tight text-gray-900">
+    <section className="bg-white border border-[#E1E8E2] rounded-2xl px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 min-w-0">
+          <h2 className="font-display font-bold text-[20px] md:text-[22px] leading-tight tracking-tight text-[#102018]">
             {destination}
           </h2>
           {dateLine && (
-            <p className="text-[13px] text-gray-600 mt-0.5 inline-flex items-center gap-1.5">
-              <Icon name="calendar" size={12} className="text-gray-400" />
+            <span className="sr-stamp">
+              <Icon name="calendar" size={11} />
               {dateLine}
-            </p>
+            </span>
           )}
-          {!hideTravelers && <p className="text-[13px] text-gray-600 mt-0.5 inline-flex items-center gap-1.5">
-            <Icon name="kids" size={12} className="text-gray-400" />
-            {peopleLine}
-          </p>}
+          {condition && <span className="inline-flex items-center gap-1 text-[12px] font-semibold bg-[#E6F6FE] text-[#075985] rounded-full px-2.5 py-0.5">
+            <Icon name={weatherIconName(condition)} size={12} /> {condition}
+          </span>}
+          {!hideTravelers && (
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold bg-[#FFF5D6] text-[#7A4A00] rounded-full px-2.5 py-0.5">
+              <Icon name="kids" size={11} />
+              {peopleLine}
+            </span>
+          )}
+          {!hideTravelers && pets.length > 0 && (
+            <span className="inline-flex items-center gap-1 text-[12px] font-semibold bg-[#FFEDE7] text-[#9E2B0E] rounded-full px-2.5 py-0.5">
+              <Icon name="paw" size={11} />
+              {pets.length === 1 ? (pets[0].species || pets[0].type || "Pet") : `${pets.length} pets`} along
+            </span>
+          )}
         </div>
 
-        <div className="flex items-start gap-2 flex-wrap">
-          {tags.map((tag) => (
+        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+          {tags.slice(0, 2).map((tag) => (
             <span
               key={tag}
-              className="inline-flex items-center bg-gray-50 border border-gray-200 text-gray-700 rounded-full px-2.5 py-1 text-[11px] font-mono font-semibold uppercase tracking-wider"
+              className="hidden sm:inline-flex items-center bg-[#E5FAEE] text-[#0F6B40] rounded-full px-2 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider"
             >
               {tag}
             </span>
@@ -82,7 +91,7 @@ export default function HeroTile({ tripData, parsedInput, onEdit, hideTravelers 
           {onEdit && (
             <button
               onClick={onEdit}
-              className="inline-flex items-center gap-1 text-[12px] text-gray-500 hover:text-meadow-700 underline-offset-2 hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#3E5247] hover:text-[#0F6B40] border border-[#C2D0C5] hover:bg-[#F2F5F1] rounded-lg px-2.5 py-1 cursor-pointer transition"
               aria-label="Edit trip"
             >
               <Icon name="pencil" size={11} /> Edit

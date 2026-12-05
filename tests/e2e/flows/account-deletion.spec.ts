@@ -70,6 +70,10 @@ test("the parent can cancel deletion, then explicitly confirm a manual Apple rev
   await expect(
     dialog.getByRole("button", { name: "Keep account" }),
   ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  await open.click();
   await dialog.getByRole("button", { name: "Keep account" }).click();
   await expect(dialog).toBeHidden();
   expect(received).toHaveLength(0);

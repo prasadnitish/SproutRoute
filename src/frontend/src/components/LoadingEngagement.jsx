@@ -104,71 +104,71 @@ export default function LoadingEngagement({ destination, duration, childCount })
   const progressPct = Math.min(95, (elapsed / 70) * 100);
 
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl p-5">
+    <div className="bg-[var(--sr-surface)] border border-[var(--sr-border)] rounded-2xl p-5">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <p className="text-xs uppercase tracking-wide font-semibold text-meadow-600">
+        <p className="text-xs uppercase tracking-wide font-semibold text-[var(--sr-emerald-deep)]">
           {"\u{1F4C5}"} Building Your Itinerary
         </p>
-        <span className="text-xs text-gray-400">{elapsed}s</span>
+        <span className="text-xs text-[var(--sr-ink-muted)]">{elapsed}s</span>
       </div>
 
       {/* Progress bar */}
-      <div className="w-full h-2 bg-gray-100 rounded-full mb-1 overflow-hidden">
+      <div className="w-full h-2 bg-[var(--sr-tonal)] rounded-full mb-1 overflow-hidden">
         <div
-          className="h-full bg-gradient-to-r from-meadow-400 to-meadow-600 rounded-full transition-all duration-1000 ease-out"
+          className="h-full bg-[var(--sr-emerald-deep)] rounded-full transition-all duration-1000 ease-out"
           style={{ width: `${progressPct}%` }}
         />
       </div>
-      <p className="text-xs text-gray-500 mb-5">{progressPhase}</p>
+      <p className="text-xs text-[var(--sr-ink-muted)] mb-5">{progressPhase}</p>
 
       {/* Destination fact */}
       {facts.length > 0 && (
-        <div className="bg-meadow-50 border border-meadow-200 rounded-xl p-4 mb-4 transition-all duration-500">
-          <p className="text-xs font-semibold text-meadow-700 mb-1">
+        <div className="bg-[var(--sr-emerald-soft)] border border-[var(--sr-border)] rounded-xl p-4 mb-4 transition-all duration-500">
+          <p className="text-xs font-semibold text-[var(--sr-emerald-deep)] mb-1">
             {"\u{1F30D}"} Did you know?
           </p>
-          <p className="text-sm text-gray-700">{facts[factIndex]}</p>
+          <p className="text-sm text-[var(--sr-ink-secondary)]">{facts[factIndex]}</p>
         </div>
       )}
 
       {/* Trip summary while loading */}
       <div className="flex flex-wrap gap-2 mb-4">
         {destination && (
-          <span className="bg-gray-100 rounded-full px-3 py-1 text-xs font-medium text-gray-600">
+          <span className="bg-[var(--sr-tonal)] rounded-full px-3 py-1 text-xs font-medium text-[var(--sr-ink-secondary)]">
             {"\u{1F4CD}"} {destination}
           </span>
         )}
         {duration && (
-          <span className="bg-gray-100 rounded-full px-3 py-1 text-xs font-medium text-gray-600">
+          <span className="bg-[var(--sr-tonal)] rounded-full px-3 py-1 text-xs font-medium text-[var(--sr-ink-secondary)]">
             {"\u{1F4C6}"} {duration} day{duration !== 1 ? "s" : ""}
           </span>
         )}
         {childCount > 0 && (
-          <span className="bg-gray-100 rounded-full px-3 py-1 text-xs font-medium text-gray-600">
+          <span className="bg-[var(--sr-tonal)] rounded-full px-3 py-1 text-xs font-medium text-[var(--sr-ink-secondary)]">
             {"\u{1F476}"} {childCount} kid{childCount !== 1 ? "s" : ""}
           </span>
         )}
       </div>
 
       {/* Rotating travel tip */}
-      <div className="border-t border-gray-100 pt-4">
-        <p className="text-xs font-semibold text-amber-600 mb-1">
+      <div className="border-t border-[var(--sr-border)] pt-4">
+        <p className="text-xs font-semibold text-[var(--sr-sun-ink)] mb-1">
           {"\u{1F4A1}"} Travel tip
         </p>
-        <p className="text-sm text-gray-600 transition-all duration-500">
+        <p className="text-sm text-[var(--sr-ink-secondary)] transition-all duration-500">
           {TRAVEL_TIPS[tipIndex]}
         </p>
       </div>
 
       {/* Skeleton preview */}
-      <div className="mt-4 space-y-2 animate-pulse">
+      <div className="mt-4 space-y-2">
         {[1, 2, 3].map(i => (
           <div key={i} className="flex gap-3 items-center">
-            <div className="w-10 h-10 bg-gray-100 rounded-lg flex-shrink-0" />
+            <div className="w-10 h-10 bg-[var(--sr-tonal)] rounded-lg flex-shrink-0" />
             <div className="flex-1">
-              <div className="h-3 bg-gray-100 rounded w-3/4 mb-1" />
-              <div className="h-2 bg-gray-50 rounded w-1/2" />
+              <div className="h-3 bg-[var(--sr-tonal)] rounded w-3/4 mb-1" />
+              <div className="h-2 bg-[var(--sr-tonal)] rounded w-1/2" />
             </div>
           </div>
         ))}

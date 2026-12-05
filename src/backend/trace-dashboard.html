@@ -186,7 +186,7 @@
     </div>
     <div class="tools">
       <button id="refresh">Refresh</button
-      ><button id="export">Export trace</button>
+      ><button id="export" disabled>Export trace</button>
     </div>
   </header>
   <main>
@@ -260,7 +260,15 @@
     const text = (id, value) => ($(id).textContent = value);
     function render() {
       selected = traces[Number($("runs").value) || 0];
-      if (!selected) return;
+      $("export").disabled = !selected;
+      if (!selected) {
+        text("heading", "Request trace");
+        for (const id of ["elapsed", "count", "failures"]) text(id, "—");
+        text("trace-cost", "Unknown");
+        for (const id of ["meta", "coverage", "waterfall"]) $(id).replaceChildren();
+        text("notice", "No traces yet. Run a synthetic request, then refresh.");
+        return;
+      }
       text(
         "notice",
         `${traces.length} requests available. Selected source: ${selected.meta.source || "unspecified"}.`,
@@ -371,22 +379,17 @@
         o.textContent = `${t.meta.started_at} · ${t.spans[0]?.label || t.meta.run_id}`;
         $("runs").append(o);
       });
-      text(
-        "notice",
-        traces.length
-          ? `${traces.length} requests available. Source: ${traces[0].meta.source || "unspecified"}.`
-          : "No traces yet. Run a synthetic request, then refresh.",
-      );
       render();
     }
     $("runs").onchange = render;
     $("refresh").onclick = async () => {
       try {
         const r = await fetch("/api/v1/ops/traces", { cache: "no-store" });
-        if (!r.ok) throw Error("Sign in through /ops to load private traces.");
+        if (r.status === 401 || r.status === 403) throw Error("Sign in through /ops to load private traces.");
+        if (!r.ok) throw Error(`Trace service unavailable (HTTP ${r.status}). Try again.`);
         load(await r.json());
       } catch (e) {
-        text("notice", e.message);
+        text("notice", e instanceof TypeError ? "Could not load traces. Check your connection and try again." : e.message);
       }
     };
     $("file").onchange = async (e) => {

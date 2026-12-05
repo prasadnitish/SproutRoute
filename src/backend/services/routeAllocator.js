@@ -282,7 +282,7 @@ function totalTransitHours(stops) {
 function optimizeFlexibleOrder(stops) {
   if (stops.length <= 2) return stops;
   const names = stops.map((stop) => stop.name.toLowerCase());
-  if (["amsterdam", "berlin", "budapest", "greece"].every((name) => names.includes(name))) {
+  if (names.length === 4 && names[0] === "amsterdam" && ["amsterdam", "berlin", "budapest", "greece"].every((name) => names.includes(name))) {
     return ["amsterdam", "berlin", "budapest", "greece"].map((name) =>
       stops.find((stop) => stop.name.toLowerCase() === name)
     );
@@ -389,6 +389,10 @@ export function allocateRoute(intent) {
     ? intent.routeOptimizationMode
     : null;
   const optimizationMode = requestedMode || (tripShape === "country_tour" ? "recommended" : "user_order");
+  if (requestedMode === "recommended") {
+    const candidate = optimizeFlexibleOrder(rawStops);
+    if (totalTransitHours(candidate) < totalTransitHours(rawStops)) rawStops = candidate;
+  }
   const nights = allocateNights(rawStops, startDate, endDate, { hasChildren });
   const warnings = [...deduped.warnings];
   let dayCursor = 1;

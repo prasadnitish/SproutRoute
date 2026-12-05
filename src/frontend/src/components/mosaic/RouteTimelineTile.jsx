@@ -16,15 +16,15 @@ export default function RouteTimelineTile({ routePlan, stopWeather = {}, receive
   if (!routePlan?.stops?.length) return null;
 
   return (
-    <section className="bg-white border border-gray-200 rounded-2xl p-4">
+    <section className="bg-[var(--sr-surface)] border border-[var(--sr-border)] rounded-2xl p-4">
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
-          <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.15em] text-gray-500 inline-flex items-center gap-1.5">
+          <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.15em] text-[var(--sr-ink-muted)] inline-flex items-center gap-1.5">
             <Icon name="map" size={12} /> Route
           </p>
-          <h3 className="font-display font-bold text-[18px] text-gray-900 mt-1">{routePlan.title}</h3>
+          <h3 className="font-display font-bold text-[18px] text-[var(--sr-ink)] mt-1">{routePlan.title}</h3>
         </div>
-        <span className="rounded-full bg-meadow-50 px-2.5 py-1 text-[11px] font-mono font-semibold uppercase tracking-wider text-meadow-700">
+        <span className="rounded-full bg-[var(--sr-emerald-soft)] px-2.5 py-1 text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--sr-emerald-deep)]">
           {routePlan.totalDays} days
         </span>
       </div>
@@ -39,29 +39,29 @@ export default function RouteTimelineTile({ routePlan, stopWeather = {}, receive
           return (
             <div key={stop.id} className="grid grid-cols-[28px_1fr_auto] gap-3 items-start">
               <span className={`mt-0.5 w-7 h-7 rounded-full inline-flex items-center justify-center text-[12px] font-bold ${
-                isLoaded ? "bg-meadow-600 text-white" : "bg-gray-100 text-gray-500"
+                isLoaded ? "bg-meadow-600 text-white" : "bg-[var(--sr-tonal)] text-[var(--sr-ink-muted)]"
               }`}>
                 {index + 1}
               </span>
               <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-gray-900">{stop.displayName || stop.name}</p>
-                <p className="text-[12px] text-gray-500">
+                <p className="text-[15px] font-semibold text-[var(--sr-ink)]">{stop.displayName || stop.name}</p>
+                <p className="text-[12px] text-[var(--sr-ink-muted)]">
                   {formatDate(stop.arrivalDate)} to {formatDate(stop.departureDate)}
                   {stop.nights ? ` · ${stop.nights} night${stop.nights === 1 ? "" : "s"}` : ""}
                 </p>
                 {routePlan.transitLegs?.[index] && (
-                  <p className="text-[12px] text-gray-400 mt-1 inline-flex items-center gap-1">
+                  <p className="text-[12px] text-[var(--sr-ink-muted)] mt-1 inline-flex items-center gap-1">
                     <Icon name={routePlan.transitLegs[index].mode === "flight" ? "plane" : "arrowRight"} size={11} />
                     {routePlan.transitLegs[index].mode} to next stop
                   </p>
                 )}
               </div>
               {condition ? (
-                <span className="text-[12px] text-gray-600 whitespace-nowrap">
+                <span className="text-[12px] text-[var(--sr-ink-secondary)] whitespace-nowrap">
                   {high ? `${high} deg · ` : ""}{condition}
                 </span>
               ) : (
-                <span className="text-[12px] text-gray-400">Loading</span>
+                <span className="text-[12px] text-[var(--sr-ink-muted)]">Loading</span>
               )}
             </div>
           );
@@ -69,9 +69,9 @@ export default function RouteTimelineTile({ routePlan, stopWeather = {}, receive
       </div>
 
       {routePlan.warnings?.length > 0 && (
-        <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-3">
+        <div className="mt-3 rounded-xl bg-[var(--sr-sun-soft)] border border-[var(--sr-border)] p-3">
           {routePlan.warnings.slice(0, 3).map((warning) => (
-            <p key={warning} className="text-[13px] text-amber-800 inline-flex gap-2">
+            <p key={warning} className="text-[13px] text-[var(--sr-sun-ink)] inline-flex gap-2">
               <Icon name="warning" size={13} className="mt-0.5" /> {warning}
             </p>
           ))}

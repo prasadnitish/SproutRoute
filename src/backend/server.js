@@ -1566,7 +1566,7 @@ export function createApp(deps = {}) {
           activities: safeActivities,
           children,
           // v1 extended fields
-          countryCode: resolvedCountry,
+          countryCode: coords.countryCode || null,
           regionCode: coords.regionCode || null,
           unitSystem: req.body?.unitSystem || "imperial",
           client: req.body?.client || "web",
@@ -1712,7 +1712,7 @@ export function createApp(deps = {}) {
           duration: tripDuration,
           activities: safeActivities,
           children,
-          countryCode: resolvedCountry,
+          countryCode: coords.countryCode || null,
           regionCode: coords.regionCode || null,
           lat: coords.lat,
           lon: coords.lon,
@@ -1969,7 +1969,7 @@ export function createApp(deps = {}) {
         lon: coords.lon,
         jurisdictionCode: coords.stateCode || null,
         jurisdictionName: coords.stateName || null,
-        countryCode: resolvedCountry,
+        countryCode: coords.countryCode || null,
         regionCode: coords.regionCode || null,
         startDate,
         endDate,
@@ -2278,7 +2278,7 @@ export function createApp(deps = {}) {
           duration: tripDuration,
           activities,
           children,
-          countryCode: resolvedCountry,
+          countryCode: coords.countryCode || null,
           regionCode: coords.regionCode || null,
           unitSystem: req.body?.unitSystem || "imperial",
           client: req.body?.client || "web",
@@ -2396,7 +2396,7 @@ export function createApp(deps = {}) {
 
       // Validate travelMode — default to "drive" if not provided
       const rawMode = req.body?.travelMode;
-      const travelMode = ["fly", "drive"].includes(rawMode) ? rawMode : "drive";
+      const travelMode = ["fly", "drive", "train", "unknown"].includes(rawMode) ? rawMode : "drive";
 
       const destination = sanitizeString(req.body?.destination || "", 200);
       const countryCode = sanitizeString(req.body?.countryCode || "US", 2).toUpperCase();

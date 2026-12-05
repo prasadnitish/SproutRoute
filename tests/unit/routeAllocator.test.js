@@ -110,3 +110,21 @@ test("allocateRoute keeps per-city day requests when they add up to the trip len
   assert.equal(route.stops[1].arrivalDate, "2026-12-26");
   assert.equal(route.stops[1].departureDate, "2026-12-28");
 });
+
+test("explicit Optimize shortens transfers while preserving the first stop and every selected city", () => {
+  for (const names of [
+    ["Tokyo", "Osaka", "Hakone", "Kyoto"],
+    ["Amsterdam", "Greece", "Berlin", "Budapest", "Paris"],
+  ]) {
+    const intent = {
+      tripShape: "multi_stop", startDate: "2026-06-01", endDate: "2026-06-12",
+      stops: names.map(name => ({ name })),
+    };
+    const kept = allocateRoute({ ...intent, routeOptimizationMode: "user_order" });
+    const optimized = allocateRoute({ ...intent, routeOptimizationMode: "recommended" });
+    assert.deepEqual(kept.stops.map(stop => stop.name), names);
+    assert.equal(optimized.stops[0].name, names[0]);
+    assert.deepEqual(optimized.stops.map(stop => stop.name).sort(), [...names].sort());
+    assert.ok(optimized.routeQuality.totalEstimatedTransitHours < kept.routeQuality.totalEstimatedTransitHours);
+  }
+});

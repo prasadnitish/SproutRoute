@@ -8,7 +8,7 @@
 
 import type { V1RequestBase, GuidanceMode } from "./api.js";
 import type { Pet } from "./pet.js";
-import type { TripShape } from "./tripIntent.js";
+import type { RouteOptimizationMode, TripShape } from "./tripIntent.js";
 
 // ── Children ─────────────────────────────────────────────────────────────────
 
@@ -148,7 +148,7 @@ export interface RoutePlan {
   tripShape: TripShape;
   title: string;
   totalDays: number;
-  optimizationMode: "user_order" | "optimized";
+  optimizationMode: RouteOptimizationMode;
   stops: RouteStop[];
   transitLegs: TransitLeg[];
   warnings: string[];
@@ -167,7 +167,7 @@ export interface TripMeta {
   activities: string[];
   children: ChildProfile[];
   // v1 extended fields
-  countryCode: string;
+  countryCode: string | null;
   unitSystem: string;
   client: string;
   schemaVersion: string;

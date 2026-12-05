@@ -5,7 +5,7 @@ test.describe("SafetyTile", () => {
   test.beforeEach(async ({ page }) => {
     await mockAllApis(page);
     await goToResults(page);
-    await page.getByRole("button", { name: /^Safety\b/i }).click();
+    await page.getByRole("tab", { name: /^Safety\b/i }).click();
   });
 
   test("renders advisory level", async ({ page }) => {
@@ -60,7 +60,7 @@ test.describe("SafetyTile", () => {
     await page.locator("textarea").fill("Beach vacation in Maui with kids age 4 and 8");
     await page.getByRole("button", { name: /plan it/i }).click();
     await page.getByRole("heading", { name: /Maui, Hawaii/i, level: 2 }).waitFor({ timeout: 15000 });
-    await page.getByRole("button", { name: /Safety/ }).first().click();
+    await page.getByRole("tab", { name: /Safety/ }).first().click();
 
     const card = page.getByRole("region", { name: "Car seats: Hawaii" });
     await expect(card).toBeVisible();

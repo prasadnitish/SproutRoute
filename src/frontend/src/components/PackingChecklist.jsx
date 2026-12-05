@@ -7,11 +7,10 @@
 //   and the viewer's own saved checks are left untouched.
 import { useState, useEffect, useMemo } from "react";
 import {
-  filterCheckedItems,
   getPackingItemIds,
   makeItemId,
-  loadCustomItems,
-  saveCustomItems,
+  loadPackingState,
+  savePackingState,
 } from "../utils/checklist";
 import { Icon } from "./Icon.jsx";
 
@@ -25,34 +24,43 @@ function ShopPanel({ shopLinks }) {
   return (
     <div className="ml-7 mt-1 mb-2 p-3 bg-gray-50 rounded-xl border border-gray-200 print:hidden">
       <div className="flex gap-2 flex-wrap">
-        {shopLinks.map(({ store, url, color }) => (
+        {shopLinks.map(({ store, url }) => (
           <a
             key={store}
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold text-white transition-opacity hover:opacity-80"
-            style={{ backgroundColor: color }}
+            className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold text-white bg-meadow-600 hover:bg-meadow-700"
             onClick={(e) => e.stopPropagation()}
           >
             {store}
           </a>
         ))}
       </div>
-      <p className="text-[11px] text-gray-400 mt-2">
+      <p className="text-[11px] text-gray-600 mt-2">
         SproutRoute may earn a small commission — at no extra cost to you
       </p>
     </div>
   );
 }
 
-export default function PackingChecklist({ packingList, onUpdate, readOnly = false }) {
-  const [checkedItems, setCheckedItems] = useState(new Set());
+export default function PackingChecklist({ packingList, tripId, onUpdate, readOnly = false }) {
+  const storageId = readOnly ? null : tripId;
+  const [state, setState] = useState(() => loadPackingState(storageId));
+  const customItems = state.customs;
+  const checkedItems = useMemo(() => new Set(state.checked), [state.checked]);
   const [collapsedCategories, setCollapsedCategories] = useState(() => new Set());
-  const [customItems, setCustomItems] = useState(() => (readOnly ? {} : loadCustomItems()));
-  const [addInputs, setAddInputs] = useState({});
+  const [itemName, setItemName] = useState("");
+  const [categoryChoice, setCategoryChoice] = useState("");
   const [expandedShop, setExpandedShop] = useState(null);
-  const [initializedCollapse, setInitializedCollapse] = useState(false);
+  const [undo, setUndo] = useState(null);
+  const [message, setMessage] = useState("");
+
+  const apply = (next) => {
+    setState(next);
+    savePackingState(storageId, next);
+    onUpdate?.(new Set(next.checked));
+  };
 
   const validItemIds = useMemo(
     () => getPackingItemIds(packingList, customItems),
@@ -80,21 +88,6 @@ export default function PackingChecklist({ packingList, onUpdate, readOnly = fal
       .map((w) => w.cat);
   }, [packingList, customItems, checkedItems]);
 
-  // Load saved checks
-  useEffect(() => {
-    if (readOnly) return;
-    const saved = localStorage.getItem("sproutroute_checked");
-    if (saved) {
-      try {
-        const filtered = filterCheckedItems(JSON.parse(saved), validItemIds);
-        setCheckedItems(new Set(filtered));
-        localStorage.setItem("sproutroute_checked", JSON.stringify(filtered));
-      } catch (err) {
-        console.error("Failed to load checked items:", err);
-      }
-    }
-  }, [validItemIds, readOnly]);
-
   // F8: auto-collapse a category when every item in it has been checked off
   useEffect(() => {
     if (!orderedCategories.length) return;
@@ -114,20 +107,27 @@ export default function PackingChecklist({ packingList, onUpdate, readOnly = fal
       }
       return changed ? next : prev;
     });
-    if (!initializedCollapse) setInitializedCollapse(true);
-  }, [orderedCategories, checkedItems, customItems, initializedCollapse]);
+  }, [orderedCategories, checkedItems, customItems]);
 
-  const toggleItem = (itemId) => {
-    const newChecked = new Set(checkedItems);
-    if (newChecked.has(itemId)) {
-      newChecked.delete(itemId);
-    } else {
-      newChecked.add(itemId);
-      setExpandedShop(null);
-    }
-    setCheckedItems(newChecked);
-    if (!readOnly) localStorage.setItem("sproutroute_checked", JSON.stringify([...newChecked]));
-    if (onUpdate) onUpdate(newChecked);
+  const toggleItem = (itemId, category, name) => {
+    const next = new Set(checkedItems);
+    const wasChecked = next.delete(itemId);
+    if (!wasChecked) next.add(itemId);
+    setExpandedShop(null);
+    setUndo({ previous: state, category });
+    setMessage(wasChecked ? name + " unpacked." : name + " packed.");
+    apply({ ...state, checked: [...next] });
+  };
+
+  const undoChange = () => {
+    apply(undo.previous);
+    setCollapsedCategories(previous => {
+      const next = new Set(previous);
+      next.delete(undo.category);
+      return next;
+    });
+    setUndo(null);
+    setMessage("Packing change undone.");
   };
 
   const toggleCategory = (categoryName) => {
@@ -137,26 +137,35 @@ export default function PackingChecklist({ packingList, onUpdate, readOnly = fal
     setCollapsedCategories(newCollapsed);
   };
 
-  const handleAddCustomItem = (categoryName) => {
-    const raw = (addInputs[categoryName] || "").trim();
-    if (!raw) return;
-    const newItem = { name: raw, quantity: "1", reason: "Added by you", source: "custom" };
-    const updated = {
-      ...customItems,
-      [categoryName]: [...(customItems[categoryName] || []), newItem],
-    };
-    setCustomItems(updated);
-    saveCustomItems(updated);
-    setAddInputs((prev) => ({ ...prev, [categoryName]: "" }));
+  const categoryName = categoryChoice || packingList?.categories?.[0]?.name;
+  const handleAddCustomItem = (event) => {
+    event.preventDefault();
+    const name = itemName.trim();
+    if (!name || !categoryName) return;
+    const id = makeItemId(categoryName, name, "1");
+    if (validItemIds.has(id)) {
+      setMessage(name + " is already in this category.");
+      return;
+    }
+    const item = { name, quantity: "1", reason: "Added by you", source: "custom" };
+    const customs = { ...customItems, [categoryName]: [...(customItems[categoryName] || []), item] };
+    apply({ ...state, customs });
+    setCollapsedCategories(previous => {
+      const next = new Set(previous);
+      next.delete(categoryName);
+      return next;
+    });
+    setUndo({ previous: state, category: categoryName });
+    setMessage(name + " added.");
+    setItemName("");
   };
 
-  const handleRemoveCustomItem = (categoryName, itemName) => {
-    const updated = {
-      ...customItems,
-      [categoryName]: (customItems[categoryName] || []).filter((i) => i.name !== itemName),
-    };
-    setCustomItems(updated);
-    saveCustomItems(updated);
+  const handleRemoveCustomItem = (category, item) => {
+    const customs = { ...customItems, [category]: customItems[category].filter(value => value !== item) };
+    const id = makeItemId(category, item.name, item.quantity);
+    apply({ checked: state.checked.filter(value => value !== id), customs });
+    setUndo({ previous: state, category });
+    setMessage(item.name + " removed.");
   };
 
   const getTotalItems = () =>
@@ -196,195 +205,199 @@ export default function PackingChecklist({ packingList, onUpdate, readOnly = fal
         </div>
         <button
           onClick={handlePrint}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition print:hidden"
+          className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition print:hidden"
         >
           Print
         </button>
       </div>
 
-      {/* Sticky progress bar (F8) */}
-      <div className="sticky top-[100px] z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100 pb-3 mb-4 print:static print:bg-transparent">
-        <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
-          <div
-            role="progressbar"
-            aria-valuenow={progress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="Packing progress"
-            className="h-2 transition-all duration-500"
-            style={{
-              width: `${progress}%`,
-              background: progress === 100 ? "#16a34a" : "#22c55e",
-            }}
-          />
-        </div>
-        <div className="flex items-center justify-between mt-1.5">
-          <span className="text-[12px] text-gray-500">
-            {progress === 100 ? "All packed" : "Keep going"}
-          </span>
-          <span className="text-[12px] font-mono font-semibold text-gray-700">{progress}%</span>
-        </div>
-      </div>
+      <div className="sr-workspace-grid">
+        <div className="min-w-0 space-y-3">
+          {orderedCategories.map((category) => {
+            const isCollapsed = collapsedCategories.has(category.name);
+            const catCustoms = customItems[category.name] || [];
+            const allItems = [
+              ...category.items.map((item) => ({ ...item, source: "ai" })),
+              ...catCustoms,
+            ];
+            const categoryChecked = allItems.filter((item) =>
+              checkedItems.has(makeItemId(category.name, item.name, item.quantity)),
+            ).length;
+            const categoryTotal = allItems.length;
+            const categoryDone = categoryChecked === categoryTotal && categoryTotal > 0;
+            const doFirst = isDoFirst(category.name);
 
-      {/* Categories */}
-      <div className="grid gap-3 md:grid-cols-2">
-        {orderedCategories.map((category, catIndex) => {
-          const isCollapsed = collapsedCategories.has(category.name);
-          const catCustoms = customItems[category.name] || [];
-          const allItems = [
-            ...category.items.map((item) => ({ ...item, source: "ai" })),
-            ...catCustoms,
-          ];
-          const categoryChecked = allItems.filter((item) =>
-            checkedItems.has(makeItemId(category.name, item.name, item.quantity)),
-          ).length;
-          const categoryTotal = allItems.length;
-          const categoryDone = categoryChecked === categoryTotal && categoryTotal > 0;
-          const doFirst = isDoFirst(category.name);
-
-          return (
-            <div
-              key={catIndex}
-              className="rounded-2xl border border-gray-200 overflow-hidden"
-            >
-              <button
-                onClick={() => toggleCategory(category.name)}
-                aria-expanded={!isCollapsed}
-                className={`w-full px-4 py-3 flex justify-between items-center transition-colors print:pointer-events-none ${
-                  categoryDone
-                    ? "bg-meadow-600 text-white"
-                    : "bg-gray-50 hover:bg-gray-100"
-                }`}
+            return (
+              <div
+                key={category.name}
+                className="rounded-2xl border border-gray-200 overflow-hidden"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className={`text-[13px] print:hidden ${categoryDone ? "text-white" : "text-gray-500"}`}>
-                    {isCollapsed ? "\u25B8" : "\u25BE"}
-                  </span>
-                  <h4
-                    className={`font-semibold text-[14px] truncate ${
-                      categoryDone ? "text-white" : "text-gray-900"
-                    }`}
-                  >
-                    {category.name}
-                  </h4>
-                  {doFirst && !categoryDone && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded-full px-2 py-0.5 flex-shrink-0">
-                      Do first
-                    </span>
-                  )}
-                </div>
-                <span
-                  className={`text-[12px] font-mono font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${
-                    categoryDone ? "bg-white/20 text-white" : "bg-white text-gray-700 border border-gray-200"
+                <button
+                  onClick={() => toggleCategory(category.name)}
+                  aria-expanded={!isCollapsed}
+                  className={`w-full px-4 py-3 flex justify-between items-center transition-colors print:pointer-events-none ${
+                    categoryDone
+                      ? "bg-meadow-600 text-white"
+                      : "bg-gray-50 hover:bg-gray-100"
                   }`}
                 >
-                  {categoryChecked}/{categoryTotal}
-                </span>
-              </button>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className={`text-[13px] print:hidden ${categoryDone ? "text-white" : "text-gray-500"}`}>
+                      {isCollapsed ? "\u25B8" : "\u25BE"}
+                    </span>
+                    <h4
+                      className={`font-semibold text-[14px] truncate ${
+                        categoryDone ? "text-white" : "text-gray-900"
+                      }`}
+                    >
+                      {category.name}
+                    </h4>
+                    {doFirst && !categoryDone && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded-full px-2 py-0.5 flex-shrink-0">
+                        Do first
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    className={`text-[12px] font-mono font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${
+                      categoryDone ? "bg-white/20 text-white" : "bg-white text-gray-700 border border-gray-200"
+                    }`}
+                  >
+                    {categoryChecked}/{categoryTotal}
+                  </span>
+                </button>
 
-              {!isCollapsed && (
-                <div className="p-3 space-y-1.5 bg-white">
-                  {allItems.map((item) => {
-                    const itemId = makeItemId(category.name, item.name, item.quantity);
-                    const isChecked = checkedItems.has(itemId);
-                    const isCustom = item.source === "custom";
+                {!isCollapsed && (
+                  <div className="p-3 space-y-1.5 bg-white">
+                    {allItems.map((item) => {
+                      const itemId = makeItemId(category.name, item.name, item.quantity);
+                      const isChecked = checkedItems.has(itemId);
+                      const isCustom = item.source === "custom";
 
-                    return (
-                      <div key={itemId}>
-                        <label
-                          className={`flex items-start gap-3 p-2.5 rounded-xl cursor-pointer transition-all ${
-                            isChecked ? "bg-meadow-50/70" : "hover:bg-gray-50"
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleItem(itemId)}
-                            className="mt-1 h-4 w-4 rounded accent-meadow-600"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-baseline gap-1.5 flex-wrap">
-                              <span
-                                className={`text-[14px] font-semibold ${
-                                  isChecked ? "line-through text-gray-400" : "text-gray-900"
-                                }`}
+                      return (
+                        <div key={itemId}>
+                          <div className="flex items-center gap-1">
+                            <label
+                              className={`flex min-w-0 flex-1 items-start gap-3 p-2.5 rounded-xl cursor-pointer transition-all border ${
+                                isChecked ? "bg-botanical-soft border-line-strong" : "bg-white border-transparent hover:bg-tonal"
+                              }`}
+                            >
+                              <span className={`sr-pack-flip mt-0.5 inline-flex shrink-0 ${isChecked ? "is-checked" : ""}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleItem(itemId, category.name, item.name)}
+                                  className="h-5 w-5 rounded accent-[#0F6B40]"
+                                />
+                              </span>
+                              <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center h-[30px] w-[30px] rounded-lg bg-botanical-soft text-botanical"><Icon name={isDoFirst(category.name) ? "shield" : "bag"} size={16} /></span>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-baseline gap-1.5 flex-wrap">
+                                  <span
+                                    className={`text-[14px] font-semibold ${
+                                      isChecked ? "line-through text-gray-600" : "text-gray-900"
+                                    }`}
+                                  >
+                                    {item.name}
+                                  </span>
+                                  <span className="text-[12px] text-gray-600 shrink-0 font-mono">
+                                    {"\u00D7"}{item.quantity || 1}
+                                  </span>
+                                  {isCustom && (
+                                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded-full px-1.5 py-0 flex-shrink-0">
+                                      Custom
+                                    </span>
+                                  )}
+                                </div>
+                                {item.reason && (
+                                  <p className="text-[13px] text-gray-600 mt-0.5 leading-snug">
+                                    {item.reason}
+                                  </p>
+                                )}
+                              </div>
+                            </label>
+                            {!isChecked && category.name !== "Documents" && item.name !== "Daily medications" && item.shopLinks?.length > 0 && (
+                              <button
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setExpandedShop(expandedShop === itemId ? null : itemId);
+                                }}
+                                className="min-h-11 min-w-11 inline-flex items-center gap-1 text-[12px] font-semibold text-white bg-gray-900 hover:bg-meadow-700 rounded-lg px-2.5 py-1 transition shrink-0 mt-0.5 print:hidden"
+                                aria-label={`Shop for ${item.name}`}
                               >
-                                {item.name}
-                              </span>
-                              <span className="text-[12px] text-gray-400 shrink-0 font-mono">
-                                {"\u00D7"}{item.quantity || 1}
-                              </span>
-                              {isCustom && (
-                                <span className="text-[10px] font-mono font-bold uppercase tracking-wider bg-amber-100 text-amber-800 rounded-full px-1.5 py-0 flex-shrink-0">
-                                  Custom
-                                </span>
-                              )}
-                            </div>
-                            {item.reason && (
-                              <p className="text-[13px] text-gray-600 mt-0.5 leading-snug">
-                                {item.reason}
-                              </p>
+                                Shop
+                              </button>
+                            )}
+                            {isCustom && (
+                              <button
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  handleRemoveCustomItem(category.name, item);
+                                }}
+                                className="min-h-11 min-w-11 text-gray-600 hover:text-red-500 transition text-xs shrink-0 mt-1"
+                                aria-label={`Remove ${item.name}`}
+                              >
+                                <Icon name="x" size={12} />
+                              </button>
                             )}
                           </div>
-                          {!isChecked && category.name !== "Documents" && item.name !== "Daily medications" && item.shopLinks?.length > 0 && (
-                            <button
-                              onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setExpandedShop(expandedShop === itemId ? null : itemId);
-                              }}
-                              className="inline-flex items-center gap-1 text-[12px] font-semibold text-white bg-gray-900 hover:bg-meadow-700 rounded-lg px-2.5 py-1 transition shrink-0 mt-0.5 print:hidden"
-                              aria-label={`Shop for ${item.name}`}
-                            >
-                              Shop
-                            </button>
+                          {expandedShop === itemId && item.shopLinks?.length > 0 && (
+                            <ShopPanel shopLinks={item.shopLinks} />
                           )}
-                          {isCustom && (
-                            <button
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleRemoveCustomItem(category.name, item.name);
-                              }}
-                              className="text-gray-400 hover:text-red-500 transition text-xs shrink-0 mt-1"
-                              aria-label={`Remove ${item.name}`}
-                            >
-                              <Icon name="x" size={12} />
-                            </button>
-                          )}
-                        </label>
-                        {expandedShop === itemId && item.shopLinks?.length > 0 && (
-                          <ShopPanel shopLinks={item.shopLinks} />
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {!readOnly && <div className="flex gap-2 pt-2 print:hidden">
-                    <input
-                      type="text"
-                      value={addInputs[category.name] || ""}
-                      onChange={(e) =>
-                        setAddInputs((prev) => ({ ...prev, [category.name]: e.target.value }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") handleAddCustomItem(category.name);
-                      }}
-                      placeholder={`Add item to ${category.name}…`}
-                      className="flex-1 text-[12px] rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-gray-900 placeholder:text-gray-400 focus:border-meadow-500 focus:ring-1 focus:ring-meadow-200 focus:outline-none transition"
-                    />
-                    <button
-                      onClick={() => handleAddCustomItem(category.name)}
-                      disabled={!(addInputs[category.name] || "").trim()}
-                      className="text-[12px] rounded-lg border border-gray-200 px-2.5 py-1.5 text-gray-700 font-semibold hover:bg-gray-50 transition disabled:opacity-40"
-                    >
-                      + Add
-                    </button>
-                  </div>}
-                </div>
-              )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <aside className="sr-workspace-aside min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
+          <h4 className="font-display font-bold mb-2">Packing progress</h4>
+          {/* Sticky progress bar (F8) */}
+          <div className="pb-3">
+            <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+              <div
+                role="progressbar"
+                aria-valuenow={progress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Packing progress"
+                className="h-2 transition-all duration-500"
+                style={{
+                  width: `${progress}%`,
+                  backgroundColor: "var(--sr-emerald-deep, #0F6B40)",
+                }}
+              />
             </div>
-          );
-        })}
+            <div className="flex items-center justify-between mt-1.5">
+              <span className="text-[12px] text-gray-500">
+                {progress === 100 ? "All packed" : "Keep going"}
+              </span>
+              <span className="text-[12px] font-mono font-semibold text-gray-700">{progress}%</span>
+            </div>
+          </div>
+
+          {!readOnly && categoryName && (
+            <form onSubmit={handleAddCustomItem} className="grid gap-2 mt-3 print:hidden">
+              <label className="grid gap-1 text-sm font-semibold">Category
+                <select value={categoryName} onChange={event => setCategoryChoice(event.target.value)} className="min-h-11 rounded-lg border border-gray-300 px-3">
+                  {packingList.categories.map(category => <option key={category.name}>{category.name}</option>)}
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">Item name
+                <input value={itemName} maxLength={160} onChange={event => setItemName(event.target.value)} className="min-h-11 rounded-lg border border-gray-300 px-3" />
+              </label>
+              <button type="submit" disabled={!itemName.trim()} className="min-h-11 rounded-lg bg-meadow-600 text-white font-semibold disabled:opacity-50">Add item</button>
+            </form>
+          )}
+        </aside>
+      </div>
+      <div className={message ? "sticky bottom-2 z-20 mx-auto mt-2 flex w-fit max-w-full items-center gap-2 rounded-xl border border-line-strong bg-botanical-soft px-3 text-botanical print:hidden" : ""}>
+        <p role="status" className="py-2 text-sm">{message}</p>
+        {undo && <button type="button" onClick={undoChange} className="min-h-11 px-2 font-semibold underline">Undo</button>}
       </div>
     </div>
   );

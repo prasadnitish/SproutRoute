@@ -13,27 +13,20 @@ function defaultStopId(name, index) {
 
 function normalizeStops(parsedInput) {
   const stops = Array.isArray(parsedInput?.stops) ? parsedInput.stops : [];
-  if (stops.length > 0) {
-    return stops.map((stop, index) => ({
-      id: stop.id || defaultStopId(stop.name, index),
-      name: stop.name || `Stop ${index + 1}`,
-      countryCode: stop.countryCode || parsedInput?.countryTour?.countryCode || null,
-      lat: stop.lat ?? stop.latitude ?? null,
-      lon: stop.lon ?? stop.lng ?? stop.longitude ?? null,
-      role: stop.role || "must_visit",
-      requestedNights: stop.requestedNights || "",
-      mustInclude: stop.mustInclude ?? stop.role === "must_visit",
-      notes: Array.isArray(stop.notes) ? stop.notes : [],
-    }));
-  }
-  if (parsedInput?.countryTour?.country) {
-    return [
-      { id: "tokyo", name: "Tokyo", role: "suggested", requestedNights: "", mustInclude: false, notes: [] },
-      { id: "kyoto", name: "Kyoto", role: "suggested", requestedNights: "", mustInclude: false, notes: [] },
-      { id: "osaka", name: "Osaka", role: "suggested", requestedNights: "", mustInclude: false, notes: [] },
-    ];
-  }
-  return [];
+  // Leave enough editable fields to complete a route if the parser had no city suggestions.
+  const rows = [...stops];
+  while (rows.length < 2) rows.push({ role: "must_visit" });
+  return rows.map((stop, index) => ({
+    id: stop.id || defaultStopId(stop.name, index),
+    name: stop.name || "",
+    countryCode: stop.countryCode || parsedInput?.countryTour?.countryCode || null,
+    lat: stop.lat ?? stop.latitude ?? null,
+    lon: stop.lon ?? stop.lng ?? stop.longitude ?? null,
+    role: stop.role || "must_visit",
+    requestedNights: stop.requestedNights ?? "",
+    mustInclude: stop.mustInclude ?? stop.role === "must_visit",
+    notes: Array.isArray(stop.notes) ? stop.notes : [],
+  }));
 }
 
 function moveItem(items, fromIndex, toIndex) {
@@ -127,7 +120,16 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
     [stops],
   );
   const totalDays = inclusiveDayCount(parsedInput?.startDate, parsedInput?.endDate);
-  const routeMapPoints = useMemo(() => pointsFromStops(stops), [stops]);
+  const routeMapPoints = useMemo(() => pointsFromStops(stops.filter(stop => stop.name.trim())), [stops]);
+
+  const renameStop = (index, name) => {
+    const placeId = crypto.randomUUID();
+    setStops(prev => prev.map((stop, i) => i === index ? {
+      ...stop, rowKey: stop.rowKey || stop.id, id: placeId, name,
+      lat: null, lon: null, countryCode: null, notes: [],
+    } : stop));
+    setSelectedBundle(null);
+  };
 
   const updateStop = (index, patch) => {
     setStops((prev) => prev.map((stop, i) => (i === index ? { ...stop, ...patch } : stop)));
@@ -147,16 +149,18 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
   };
 
   const toggleCandidate = (candidate) => {
+    const rowKey = crypto.randomUUID();
     setStops((prev) => {
       const exists = prev.some((stop) => stop.id === candidate.id);
       if (exists) return prev.filter((stop) => stop.id !== candidate.id);
-      return [...prev, candidate];
+      return [...prev, { ...candidate, rowKey }];
     });
     setOptimizationMode("user_order");
     setSelectedBundle(null);
   };
 
-  const canContinue = stops.filter((stop) => stop.name.trim()).length >= 2;
+  const namedStopCount = routeMapPoints.length;
+  const canContinue = namedStopCount >= 2;
   const prefetchStatuses = routePrefetch?.statusByStopId || {};
   const readyCount = stops.filter((stop) => prefetchStatuses[stop.id] === "ready").length;
   const loadingCount = stops.filter((stop) => prefetchStatuses[stop.id] === "loading").length;
@@ -165,35 +169,52 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
     : loadingCount > 0
       ? "Finding ideas..."
       : "";
-  const routeReason = optimizationMode === "recommended"
-    ? `${selectedBundle ? `${routeBundles.find((bundle) => bundle.id === selectedBundle)?.label || "Recommended"} route` : "Recommended route"}: ${stops.length} selected stop${stops.length === 1 ? "" : "s"} with manageable transfers.`
+  const routeReason = !canContinue
+    ? "Enter at least two city names to plan your route."
+    : optimizationMode === "recommended"
+    ? `${selectedBundle ? `${routeBundles.find((bundle) => bundle.id === selectedBundle)?.label || "Recommended"} route` : "Recommended route"}: ${namedStopCount} selected stop${namedStopCount === 1 ? "" : "s"} with manageable transfers.`
     : "Your order: we will keep the stops in this order unless you move them.";
 
+  const submitRoute = (event) => {
+    event.preventDefault();
+    if (!canContinue) return;
+    onContinue?.({
+      tripShape: parsedInput?.tripShape || "multi_stop",
+      countryTour: parsedInput?.countryTour || null,
+      routeOptimizationMode: optimizationMode,
+      stops: stops.filter(stop => stop.name.trim()).map(({ rowKey, ...stop }) => ({
+        ...stop,
+        name: stop.name.trim(),
+        requestedNights: stop.requestedNights === "" ? null : Number(stop.requestedNights),
+      })),
+    });
+  };
+
   return (
-    <section className="bg-white border border-gray-200 rounded-2xl p-4 md:p-5" aria-label="Review route">
+    <form onSubmit={submitRoute} className="sr-secondary bg-white border border-line rounded-2xl p-4 md:p-5" aria-label="Review route">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.15em] text-meadow-700">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-botanical">
             Review route
           </p>
-          <h3 className="font-display font-bold text-[20px] text-gray-900 mt-1">{title}</h3>
-          {dateLine && <p className="text-[13px] text-gray-500 mt-0.5">{dateLine}</p>}
+          <h3 className="font-display font-bold text-[20px] text-ink mt-1">{title}</h3>
+          {dateLine && <p className="text-[13px] text-ink-muted mt-0.5">{dateLine}</p>}
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-meadow-50 text-meadow-700 px-2.5 py-1 text-[11px] font-mono font-semibold uppercase tracking-wider">
-          <Icon name="map" size={12} /> {stops.length} stops
+        <span className="inline-flex items-center gap-1 rounded-full bg-botanical-soft text-botanical px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider">
+          <Icon name="map" size={12} /> {namedStopCount} {namedStopCount === 1 ? "stop" : "stops"}
         </span>
       </div>
 
-      <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
-        <p className="text-[13px] text-gray-700">{routeReason}</p>
+      <div className="mt-3 rounded-xl border border-line bg-tonal p-3">
+        <p className="text-[13px] text-ink-secondary">{routeReason}</p>
         {prefetchLabel && (
-          <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-semibold text-meadow-700">
+          <p className="mt-1 inline-flex items-center gap-1 text-[12px] font-semibold text-botanical">
             <Icon name={readyCount > 0 ? "check" : "sparkle"} size={12} /> {prefetchLabel}
           </p>
         )}
       </div>
 
-      <div className="mt-4">
+      {canContinue && <div className="mt-4">
         <PremiumRouteMap
           eyebrow="Route map"
           title={title}
@@ -201,7 +222,7 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
           totalDays={totalDays}
           minHeight="min-h-[280px]"
         />
-      </div>
+      </div>}
 
       {showCandidatePicker && (
         <div className="mt-4 space-y-3">
@@ -210,15 +231,16 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
               <button
                 key={bundle.id}
                 type="button"
+                aria-pressed={selectedBundle === bundle.id}
                 onClick={() => applyBundle(bundle)}
                 className={`rounded-xl border px-3 py-2 text-left transition ${
                   selectedBundle === bundle.id
-                    ? "border-meadow-500 bg-meadow-50 text-meadow-800"
-                    : "border-gray-200 bg-white text-gray-700 hover:border-meadow-300"
+                    ? "border-botanical bg-botanical-soft text-botanical-pressed"
+                    : "border-line bg-white text-ink-secondary hover:border-botanical"
                 }`}
               >
                 <span className="block text-[13px] font-bold">{bundle.label}</span>
-                <span className="block text-[11px] text-gray-500">{bundle.count} stops</span>
+                <span className="block text-[11px] text-ink-muted">{bundle.count} stops</span>
               </button>
             ))}
           </div>
@@ -231,7 +253,7 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
                 <label
                   key={candidate.id}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold ${
-                    checked ? "border-meadow-300 bg-meadow-50 text-meadow-800" : "border-gray-200 bg-white text-gray-600"
+                    checked ? "border-botanical bg-botanical-soft text-botanical-pressed" : "border-line bg-white text-ink-secondary"
                   } ${disableRemove ? "opacity-70" : ""}`}
                 >
                   <input
@@ -240,7 +262,7 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
                     disabled={disableRemove}
                     onChange={() => toggleCandidate(candidate)}
                     aria-label={`Include ${candidate.name}`}
-                    className="h-3.5 w-3.5 accent-meadow-600"
+                    className="h-3.5 w-3.5 accent-botanical"
                   />
                   {candidate.name}
                 </label>
@@ -250,21 +272,23 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
         </div>
       )}
 
-      <div className="mt-4 flex gap-1 rounded-xl bg-gray-100 p-1">
+      <div className="mt-4 flex gap-1 rounded-xl bg-tonal p-1">
         <button
           type="button"
+          aria-pressed={optimizationMode === "user_order"}
           onClick={() => setOptimizationMode("user_order")}
           className={`flex-1 rounded-lg px-3 py-2 text-[13px] font-semibold transition ${
-            optimizationMode === "user_order" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+            optimizationMode === "user_order" ? "bg-white text-ink" : "text-ink-muted"
           }`}
         >
           Keep order
         </button>
         <button
           type="button"
-          onClick={() => setOptimizationMode("optimized")}
+          aria-pressed={optimizationMode === "recommended"}
+          onClick={() => setOptimizationMode("recommended")}
           className={`flex-1 rounded-lg px-3 py-2 text-[13px] font-semibold transition ${
-            optimizationMode === "optimized" ? "bg-white text-gray-900 shadow-sm" : "text-gray-500"
+            optimizationMode === "recommended" ? "bg-white text-ink" : "text-ink-muted"
           }`}
         >
           Optimize
@@ -273,8 +297,8 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
 
       <div className="mt-4 space-y-2">
         {stops.map((stop, index) => (
-          <div key={stop.id || index} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-            <span className="w-7 h-7 rounded-full bg-meadow-600 text-white inline-flex items-center justify-center text-[12px] font-bold flex-shrink-0">
+          <div key={stop.rowKey || stop.id} className="flex items-center gap-3 rounded-xl border border-line bg-tonal p-3">
+            <span className="w-7 h-7 rounded-full bg-botanical text-white inline-flex items-center justify-center text-[12px] font-bold flex-shrink-0">
               {index + 1}
             </span>
             <div className="flex flex-col gap-1">
@@ -283,32 +307,33 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
                 disabled={index === 0}
                 onClick={() => moveStop(index, -1)}
                 aria-label={`Move ${stop.name} up`}
-                className="w-7 h-6 inline-flex items-center justify-center rounded-md border border-gray-200 bg-white text-gray-600 hover:border-meadow-300 hover:text-meadow-700 disabled:opacity-30 disabled:hover:border-gray-200 disabled:hover:text-gray-600 transition"
+                className="text-xs px-1 inline-flex items-center justify-center rounded-md border border-line bg-white text-ink-secondary hover:border-botanical hover:text-botanical disabled:opacity-30 disabled:hover:border-line disabled:hover:text-ink-secondary transition"
               >
-                <Icon name="arrowUp" size={12} />
+                Up
               </button>
               <button
                 type="button"
                 disabled={index === stops.length - 1}
                 onClick={() => moveStop(index, 1)}
                 aria-label={`Move ${stop.name} down`}
-                className="w-7 h-6 inline-flex items-center justify-center rounded-md border border-gray-200 bg-white text-gray-600 hover:border-meadow-300 hover:text-meadow-700 disabled:opacity-30 disabled:hover:border-gray-200 disabled:hover:text-gray-600 transition"
+                className="text-xs px-1 inline-flex items-center justify-center rounded-md border border-line bg-white text-ink-secondary hover:border-botanical hover:text-botanical disabled:opacity-30 disabled:hover:border-line disabled:hover:text-ink-secondary transition"
               >
-                <Icon name="arrowUp" size={12} className="rotate-180" />
+                Down
               </button>
             </div>
             <div className="flex-1 min-w-0">
               <input
                 value={stop.name}
-                onChange={(e) => updateStop(index, { name: e.target.value })}
-                className="w-full bg-transparent text-[15px] font-semibold text-gray-900 outline-none"
+                placeholder="City name"
+                onChange={(e) => renameStop(index, e.target.value)}
+                className="w-full bg-transparent text-[15px] font-semibold text-ink outline-none"
                 aria-label={`Stop ${index + 1} name`}
               />
               {stop.notes?.length > 0 && (
-                <p className="text-[12px] text-amber-700 mt-0.5">{stop.notes[0]}</p>
+                <p className="text-[12px] text-golden-ink mt-0.5">{stop.notes[0]}</p>
               )}
               {prefetchStatuses[stop.id] === "ready" && (
-                <p className="text-[12px] text-meadow-700 mt-0.5">Ready</p>
+                <p className="text-[12px] text-botanical mt-0.5">Ready</p>
               )}
             </div>
             <label className="w-20 flex-shrink-0">
@@ -321,7 +346,7 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
                 value={stop.requestedNights}
                 onChange={(e) => updateStop(index, { requestedNights: e.target.value })}
                 placeholder="Auto"
-                className="w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-[13px] text-gray-800"
+                className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-[13px] text-ink"
               />
             </label>
           </div>
@@ -329,9 +354,9 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
       </div>
 
       {warnings.length > 0 && (
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <div className="mt-3 rounded-xl border border-line bg-golden-soft p-3">
           {warnings.map((warning) => (
-            <p key={warning} className="text-[13px] text-amber-800 inline-flex gap-2">
+            <p key={warning} className="text-[13px] text-golden-ink inline-flex gap-2">
               <Icon name="warning" size={13} className="mt-0.5" /> {warning}
             </p>
           ))}
@@ -342,30 +367,18 @@ export default function RouteReviewPanel({ parsedInput, routePrefetch, onContinu
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-[13px] font-semibold text-gray-700 hover:border-gray-300 transition"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2.5 text-[13px] font-semibold text-ink-secondary hover:border-line-strong transition"
         >
-          <Icon name="arrowLeft" size={13} /> Edit prompt
+          Edit prompt
         </button>
         <button
-          type="button"
+          type="submit"
           disabled={!canContinue}
-          onClick={() => onContinue?.({
-            tripShape: parsedInput?.tripShape || "multi_stop",
-            countryTour: parsedInput?.countryTour || null,
-            routeOptimizationMode: optimizationMode,
-            stops: stops
-              .filter((stop) => stop.name.trim())
-              .map((stop, index) => ({
-                ...stop,
-                id: stop.id || defaultStopId(stop.name, index),
-                requestedNights: stop.requestedNights ? Number(stop.requestedNights) : null,
-              })),
-          })}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-meadow-600 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-meadow-700 disabled:bg-gray-200 disabled:text-gray-400 transition"
+          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-botanical px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-botanical-pressed disabled:bg-tonal disabled:text-ink-muted transition"
         >
-          Continue <Icon name="arrowRight" size={13} />
+          Continue
         </button>
       </div>
-    </section>
+    </form>
   );
 }
