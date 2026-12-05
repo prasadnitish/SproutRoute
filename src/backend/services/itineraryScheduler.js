@@ -392,7 +392,7 @@ function buildMealCard(mealType, mealData, enrichedMap, fallbackName, dayOfWeek 
   // Check enriched opening hours — don't schedule before restaurant opens
   if (enriched?.openingHours && dayOfWeek !== null) {
     const hours = getOpeningHoursForDay(enriched.openingHours, dayOfWeek);
-    if (hours?.intervals.length === 0) {
+    if (!hours.isOpen) {
       warning = `${name} is closed on this day`;
     } else if (hours?.open && hours.open > startTime) {
       // Restaurant opens later than default slot — shift to opening time
@@ -606,7 +606,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    if (hours?.intervals.length) startTime = Math.max(startTime, hours.intervals[0][0][0]);
+    if (hours?.intervals.length) startTime = Math.max(startTime, hours.intervals[0][0]);
 
     // ── Insert dinner when crossing 7 PM (1260 min) ──
     if (!dinnerInserted && startTime >= 1140) {
