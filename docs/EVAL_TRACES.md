@@ -78,7 +78,7 @@ To score, create one boolean score config per line in Langfuse, named by its ID 
 
 ## Limits
 
-- Only the backend is traced. The iOS app's on-device recap never reaches the server, so it isn't in these traces.
+- Only the backend is traced. Work the iOS app does on the device never reaches the server, so it isn't in these traces.
 - The native iOS app does not send `X-Journey-Id` yet, so real iOS sessions cannot be joined the way the web app's can; only the runner's ios run is. Adding the header to the app is a separate change in the iOS repo.
-- The runner reproduces the calls, not on-device work. The iOS app's on-device weather refresh and recap never reach the server.
+- The runner reproduces the calls, not on-device work. The iOS app's on-device weather refresh never reaches the server.
 - Eval traces contain only the synthetic cases in the runner. Don't send real trips with the eval token.

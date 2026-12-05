@@ -83,6 +83,7 @@ export type GuidanceMode = "us_state_law" | "country_general" | "eu_baseline";
 export interface Ios26Features {
   liquidGlass: boolean;
   weatherKitFastPath: boolean;
+  /** Always false: the on-device recap was removed. Kept because iOS builds 20 and 21 require the key. */
   foundationModelRecap: boolean;
   appIntents: boolean;
 }
