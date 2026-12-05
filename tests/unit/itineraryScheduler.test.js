@@ -353,3 +353,21 @@ test("uses published hours when fitting a visit and flags excursions on city-onl
   assert.ok(!day.scheduled.some(activity => activity.name === "Rijksmuseum" && activity.scheduledEnd === "7:20 PM"));
   assert.ok(day.warnings.some(warning => warning.activity === "Rijksmuseum" && warning.type === "closes_early"));
 });
+
+test("keeps Monday closure and last admission separate from closing time", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("market", "Marché des Enfants Rouges", "1 hour"),
+      makeActivity("long", "Long museum visit", "full day"),
+      makeActivity("comics", "Belgian Comic Strip Center", "30 minutes"),
+      makeActivity("maritime", "Het Scheepvaartmuseum", "1 hour"),
+    ],
+    dailyItinerary: [
+      { day: "Day 1", activities: ["market"] },
+      { day: "Day 2", activities: ["long", "comics", "maritime"] },
+    ],
+  };
+  const [monday, tuesday] = scheduleItinerary(plan, {}, "2027-09-06");
+  assert.equal(monday.scheduled.find(activity => activity.id === "market")?.status, "closed");
+  assert.ok(tuesday.scheduled.every(activity => !["comics", "maritime"].includes(activity.id)));
+});

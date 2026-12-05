@@ -103,10 +103,20 @@ function getOpeningHoursForDay(weekdayDescriptions, dayOfWeek) {
   return { isOpen: true, open: openTime, close: closeTime };
 }
 
-// Published regular hours, checked 2026-12-05. Use verified place data when available.
+// Published regular hours, checked 2026-12-05. Verified place hours take precedence.
+const atomiumHours = { hours: "10:00 AM – 6:00 PM", lastEntry: 17 * 60 + 30 };
+const comicsHours = { hours: "10:00 AM – 6:00 PM", monday: "Closed", lastEntry: 17 * 60 };
+const maritimeHours = { hours: "10:00 AM – 5:00 PM" };
+const marketHours = { hours: "8:30 AM – 8:30 PM", monday: "Closed", sunday: "8:30 AM – 5:00 PM" };
 const PUBLISHED_HOURS = new Map([
-  ["atomium", "10:00 AM – 6:00 PM"], // atomium.be/atomium-opening_hours?lang=en
-  ["rijksmuseum", "9:00 AM – 5:00 PM"], // rijksmuseum.nl/en/visit/practical-info/opening-hours-and-prices
+  ["atomium", atomiumHours], // atomium.be/atomium-opening_hours?lang=en
+  ["rijksmuseum", { hours: "9:00 AM – 5:00 PM" }], // rijksmuseum.nl/en/visit/practical-info/opening-hours-and-prices
+  ["belgian comic strip center", comicsHours], // comicscenter.net/en/practical-information/opening-hours-and-admission-fees
+  ["comic art museum", comicsHours],
+  ["het scheepvaartmuseum", maritimeHours], // hetscheepvaartmuseum.com/visit/opening-hours-and-admission
+  ["national maritime museum", maritimeHours],
+  ["marche des enfants rouges", marketHours], // paris.fr/lieux/marche-couvert-des-enfants-rouges-5461
+  ["marche couvert des enfants rouges", marketHours],
 ]);
 const OUTSIDE_KYOTO_CITY = /\b(?:nintendo museum|hozuga?wa river (?:boat|cruise)|hozu river (?:boat|cruise))\b/i;
 
@@ -115,15 +125,18 @@ function activityHours(name, enriched, dayOfWeek, candidates) {
     || matchCandidate(name, candidates || [])?.opening_hours?.weekdayDescriptions;
   const weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dayOfWeek];
   const line = openingHours?.find(entry => entry.startsWith(weekday));
-  const fallback = PUBLISHED_HOURS.get(name.toLowerCase());
-  return (line && parseDayHours(line)) || (fallback ? parseDayHours(fallback) : null);
+  const key = name.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/\s*\([^)]*\)\s*$/, "").toLowerCase();
+  const fallback = PUBLISHED_HOURS.get(key);
+  const publishedDay = weekday && fallback?.[weekday.toLowerCase()];
+  const intervals = (line && parseDayHours(line)) || (fallback && parseDayHours(`${weekday}: ${publishedDay || fallback.hours}`));
+  return Array.isArray(intervals) ? { intervals, lastEntry: fallback?.lastEntry } : null;
 }
 
-function findOpenSlot(intervals, start, duration) {
-  if (!intervals) return { start, end: start + duration, openingHours: null };
-  for (const [open, close] of intervals) {
+function findOpenSlot(hours, start, duration) {
+  if (!hours) return { start, end: start + duration, openingHours: null };
+  for (const [open, close] of hours.intervals) {
     const actualStart = Math.max(start, open);
-    if (actualStart + duration <= close) {
+    if (actualStart <= (hours.lastEntry ?? close) && actualStart + duration <= close) {
       return { start: actualStart, end: actualStart + duration, openingHours: `${formatTime(open)} - ${formatTime(close)}` };
     }
   }
@@ -378,7 +391,7 @@ function buildMealCard(mealType, mealData, enrichedMap, fallbackName, dayOfWeek 
   // Check enriched opening hours — don't schedule before restaurant opens
   if (enriched?.openingHours && dayOfWeek !== null) {
     const hours = getOpeningHoursForDay(enriched.openingHours, dayOfWeek);
-    if (hours?.length === 0) {
+    if (hours?.intervals.length === 0) {
       warning = `${name} is closed on this day`;
     } else if (hours?.open && hours.open > startTime) {
       // Restaurant opens later than default slot — shift to opening time
@@ -561,7 +574,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
     // Determine start time
     let startTime = currentTime + travelFromPreviousMinutes;
 
-    if (hours?.length === 0) {
+    if (hours?.intervals.length === 0) {
       warnings.push({
         activity: name,
         type: "closed",
@@ -588,7 +601,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    if (hours?.length) startTime = Math.max(startTime, hours[0][0]);
+    if (hours?.intervals.length) startTime = Math.max(startTime, hours.intervals[0][0][0]);
 
     // ── Insert dinner when crossing 7 PM (1260 min) ──
     if (!dinnerInserted && startTime >= 1140) {
