@@ -29,10 +29,26 @@ test('account deletion stops every share link this device owns and forgets its o
     removeItem: (k) => data.delete(k),
   };
   const revoked = [];
-  await stopDeviceShares(async (token, owner) => {
+  const stillShared = await stopDeviceShares(async (token, owner) => {
     revoked.push([token[0], owner]);
     if (token[0] === 'b') throw Object.assign(new Error('gone'), { status: 404 });
   }, storage);
   assert.deepEqual(revoked, [['a', 'owner-a'], ['b', 'owner-b']]);
   assert.deepEqual([...data.keys()], ['sprout:profile']);
+  assert.equal(stillShared, 0);
+});
+
+test('a link that could not be stopped is counted and keeps its owner token', async () => {
+  const { stopDeviceShares, shareOwnerKey } = await import('../../src/frontend/src/utils/tripShare.js');
+  const key = shareOwnerKey('c'.repeat(43));
+  const data = new Map([[key, JSON.stringify({ value: { ownerToken: 'owner-c' }, __expiresAt: Date.now() + 60000 })]]);
+  const storage = {
+    get length() { return data.size; },
+    key: (i) => [...data.keys()][i] ?? null,
+    getItem: (k) => data.get(k) ?? null,
+    removeItem: (k) => data.delete(k),
+  };
+  const stillShared = await stopDeviceShares(async () => { throw Object.assign(new Error('offline'), { status: 0 }); }, storage);
+  assert.equal(stillShared, 1);
+  assert.ok(data.has(key));
 });

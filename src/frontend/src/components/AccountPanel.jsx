@@ -60,7 +60,7 @@ export default function AccountPanel({
   const [accountError, setAccountError] = useState(false);
   const [storedAuth, setStoredAuth] = useState(hasAuthStorage);
   const deleted = deletedOnLoad;
-  const [open, setOpen] = useState(initiallyOpen || deleted);
+  const [open, setOpen] = useState(initiallyOpen || Boolean(deleted));
   const [client, setClient] = useState(null);
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState("");
@@ -69,7 +69,10 @@ export default function AccountPanel({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(() => {
     if (deleted)
-      return "Your account is deleted. Its saved trips, family profiles and Social Save library are gone.";
+      return "Your account is deleted. Its saved trips, family profiles and Social Save library are gone." +
+        (deleted.stillShared
+          ? ` ${deleted.stillShared} share ${deleted.stillShared === 1 ? "link" : "links"} made on this device could not be stopped. Open ${deleted.stillShared === 1 ? "it" : "each one"} on this device and choose Stop sharing.`
+          : "");
     if (window.location.pathname !== "/account") return "";
     const callback = new URLSearchParams(window.location.hash.slice(1));
     const query = new URLSearchParams(window.location.search);
@@ -587,8 +590,8 @@ export default function AccountPanel({
               <AccountDeletion
                 client={client}
                 user={user}
-                onDeleted={() => {
-                  markAccountDeleted();
+                onDeleted={(stillShared) => {
+                  markAccountDeleted(stillShared);
                   clearPending();
                   setSession(null);
                   setRows([]);

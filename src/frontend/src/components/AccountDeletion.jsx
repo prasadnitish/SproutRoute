@@ -86,13 +86,13 @@ export default function AccountDeletion({ client, user, onDeleted }) {
       method: "DELETE",
       body: JSON.stringify(proof),
     });
-    await stopDeviceShares(revokeTripShare);
+    const stillShared = await stopDeviceShares(revokeTripShare);
     dialog.current?.close();
     // Auth may already have removed the session remotely. Clear this client either way.
     try {
       await client.auth.signOut({ scope: "local" });
     } finally {
-      onDeleted();
+      onDeleted(stillShared);
     }
   }
 

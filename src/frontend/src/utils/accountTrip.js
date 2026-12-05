@@ -126,16 +126,17 @@ export function shareHandoff(fragment) {
 // Deleting an account signs out, which reloads the page. This carries the
 // confirmation across that reload, once.
 const deletedKey = "sprout:accountDeleted";
-export function markAccountDeleted(storage = sessionStorage) {
-  try { storage.setItem(deletedKey, "1"); } catch { /* storage unavailable */ }
+export function markAccountDeleted(stillShared = 0, storage = sessionStorage) {
+  try { storage.setItem(deletedKey, String(stillShared)); } catch { /* storage unavailable */ }
 }
 export function takeAccountDeleted(storage = sessionStorage) {
   try {
-    const deleted = storage.getItem(deletedKey) === "1";
+    const value = storage.getItem(deletedKey);
     storage.removeItem(deletedKey);
-    return deleted;
+    const stillShared = Number(value);
+    return value === null || !Number.isInteger(stillShared) ? null : { stillShared };
   } catch {
-    return false;
+    return null;
   }
 }
 

@@ -118,10 +118,12 @@ test("a deleted account is confirmed once, on the next page load", async () => {
     getItem: (k) => values.get(k) ?? null,
     removeItem: (k) => values.delete(k),
   };
-  assert.equal(takeAccountDeleted(store), false);
-  markAccountDeleted(store);
-  assert.equal(takeAccountDeleted(store), true);
-  assert.equal(takeAccountDeleted(store), false);
+  assert.equal(takeAccountDeleted(store), null);
+  markAccountDeleted(0, store);
+  assert.deepEqual(takeAccountDeleted(store), { stillShared: 0 });
+  assert.equal(takeAccountDeleted(store), null);
+  markAccountDeleted(2, store);
+  assert.deepEqual(takeAccountDeleted(store), { stillShared: 2 });
 });
 
 test("a trip already in the account reads as saved and offers an update", async () => {
