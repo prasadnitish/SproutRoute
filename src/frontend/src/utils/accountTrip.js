@@ -30,6 +30,22 @@ const parsedFields = ["adults", "childrenAges", "childrenAgesAssumed", "vibe"];
 const petFields = ["name", "species", "type", "breed", "size", "weightLbs"];
 const MAX_BYTES = 200000;
 
+// The database limits octet_length(snapshot::text), and Postgres prints jsonb with a space after each
+// colon and comma, so measure the same text rather than compact JSON.
+function jsonbText(value) {
+  if (Array.isArray(value)) return `[${value.map((item) => (item === undefined ? "null" : jsonbText(item))).join(", ")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .map(([key, item]) => `${JSON.stringify(key)}: ${jsonbText(item)}`)
+      .join(", ")}}`;
+  return JSON.stringify(value) ?? "null";
+}
+
+export function jsonbTextBytes(value) {
+  return new TextEncoder().encode(jsonbText(value)).length;
+}
+
 function plain(value) {
   return value == null ? undefined : JSON.parse(JSON.stringify(value));
 }
@@ -86,7 +102,7 @@ export function accountTripDraft(data, id = crypto.randomUUID()) {
   tripData.tripPlan.tips = plain(data?.tripPlan?.tips) || [];
   for (const key of ["safetyData", "carSeatData", "petSafetyData"])
     if (data?.[key]) tripData[key] = plain(data[key]);
-  if (new TextEncoder().encode(JSON.stringify(snapshot)).length > MAX_BYTES)
+  if (jsonbTextBytes(snapshot) > MAX_BYTES)
     throw Object.assign(new Error("This trip is too large to save."), { code: "SHARE_INVALID" });
   return { id, destination: tripData.trip.destination, snapshot };
 }

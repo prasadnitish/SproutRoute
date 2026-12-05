@@ -140,3 +140,15 @@ test("a long trip that is too big for a public link can still be saved privately
   assert.ok(bytes > 128 * 1024 && bytes <= 200000, String(bytes));
   assert.throws(() => buildSharedTripSnapshot(big, { projectActivity: (a) => a }), /too large to share/);
 });
+
+test("the save size is measured as Postgres prints jsonb, with spaces after colons and commas", async () => {
+  const { jsonbTextBytes } = await import("../../src/frontend/src/utils/accountTrip.js");
+  assert.equal(jsonbTextBytes({ a: [1, 2], b: { c: "é" }, d: undefined }), '{"a": [1, 2], "b": {"c": "é"}}'.length + 1);
+  // Under 200,000 bytes as compact JSON, over it as jsonb text.
+  const stop = (i) => ({ name: `S${i}`, description: "x".repeat(110), whyRecommended: "y".repeat(110) });
+  const days = Array.from({ length: 30 }, (_, d) => ({ day: d + 1, scheduled: Array.from({ length: 8 }, (_, i) => stop(i)) }));
+  const big = { parsed: { destination: "Kyoto" }, scheduledItinerary: days, tripPlan: { dailyItinerary: days.map((d) => ({ ...d, activities: d.scheduled })) } };
+  const compact = buildSharedTripSnapshot(big, { projectActivity: (a) => a, maxBytes: Infinity });
+  assert.ok(JSON.stringify(compact).length < 200000);
+  assert.throws(() => accountTripDraft(big), /too large to save/);
+});
