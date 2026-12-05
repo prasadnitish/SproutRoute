@@ -94,7 +94,7 @@ test("the parent can cancel deletion, then explicitly confirm a manual Apple rev
     )
     .toBeNull();
   if (!(await page.getByRole("dialog").isVisible()))
-    await page.getByRole("button", { name: "My account" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Sign in to SproutRoute" }),
   ).toBeVisible();
