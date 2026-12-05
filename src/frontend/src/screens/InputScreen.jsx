@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { analytics } from "../utils/analytics.js";
 import { loadRecentTrips } from "../utils/recentTrips.js";
 import { Icon } from "../components/Icon.jsx";
+import SproutLogo from "../components/SproutLogo.jsx";
 import LocationButton from "../components/LocationButton.jsx";
 
 const VIBES = [
@@ -138,7 +139,7 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
   });
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-10 md:py-14 flex flex-col items-stretch gap-8">
+    <div className="max-w-3xl mx-auto px-4 pt-5 pb-8 md:pt-7 flex flex-col items-stretch gap-5">
       <WebMcpExperiment onDraft={draft => {
         if (textareaRef.current?.value.trim() && textareaRef.current.value !== draft) {
           throw new Error("The planner already contains a draft. Ask the traveler to clear it before preparing another.");
@@ -146,71 +147,26 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
         setText(draft);
         textareaRef.current?.focus();
       }} />
-      {/* Hero — calmer, shorter */}
-      <header className="text-center">
-        <h1 className="font-display font-extrabold text-3xl md:text-[40px] leading-[1.08] tracking-tight text-gray-900">
-          Plan a family trip in
-          <br />
-          <span className="text-meadow-700">one prompt.</span>
+
+      {/* Compact, joyful open header — zero wasted box height, unified logo + Kid & Dog palette */}
+      <header className="text-center flex flex-col items-center gap-2">
+        <div className="inline-flex items-center gap-2 rounded-full bg-[#FFF5D6] border border-[#F0D290] px-3 py-1">
+          <SproutLogo size={18} className="shrink-0" />
+          <span className="text-[11px] font-mono font-bold uppercase tracking-[0.12em] text-[#7A4A00]">
+            Kid + Dog Ready · Family Trip Planner
+          </span>
+        </div>
+        <h1 className="font-display font-extrabold text-[28px] sm:text-[36px] leading-[1.1] tracking-tight text-[#102018]">
+          Plan a family trip in <span className="text-[#0F6B40]">one prompt.</span>
         </h1>
-        <p className="text-gray-500 mt-3 text-[15px] md:text-base">
-          Start with an example, or describe it yourself.
+        <p className="text-[#4B6054] text-[14px] max-w-xl">
+          Daily itinerary, weather-smart packing list, and kid &amp; pet safety — all in one go.
         </p>
       </header>
 
-      {/* Example trip cards — the primary CTA per F1 */}
-      <section aria-labelledby="examples-heading">
-        <p id="examples-heading" className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-gray-400 mb-2 px-1">
-          Try an example
-        </p>
-        <div className="grid sm:grid-cols-3 gap-2.5">
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex.key}
-              onClick={() => runExample(ex)}
-              className="text-left bg-white border border-gray-200 hover:border-meadow-500 hover:shadow-sm rounded-2xl p-4 transition group cursor-pointer"
-            >
-              <div className="flex items-center gap-2 mb-2 text-meadow-700">
-                <span className="w-8 h-8 rounded-lg bg-meadow-50 border border-meadow-100 inline-flex items-center justify-center group-hover:bg-meadow-100 transition">
-                  <Icon name={ex.icon} size={16} />
-                </span>
-              </div>
-              <p className="font-semibold text-[14px] text-gray-900 leading-snug">{ex.title}</p>
-              <p className="text-[12px] text-gray-500 mt-0.5 leading-snug">{ex.sub}</p>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Recent trips — only when they exist (F10) */}
-      {recentTrips.length > 0 && (
-        <section aria-labelledby="recent-heading">
-          <p id="recent-heading" className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-gray-400 mb-2 px-1 flex items-center gap-1.5">
-            <Icon name="history" size={12} /> Recent trips
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {recentTrips.map((trip) => (
-              <button
-                key={`${trip.destination}-${trip.savedAt}`}
-                onClick={() => rerunRecent(trip)}
-                className="inline-flex items-center gap-2 bg-white border border-gray-200 hover:border-meadow-400 rounded-full px-3.5 py-1.5 text-[13px] font-medium text-gray-700 hover:text-meadow-700 transition cursor-pointer"
-              >
-                <Icon name="pin" size={12} />
-                <span>{trip.destination}</span>
-                {trip.startDate && (
-                  <span className="text-gray-400 text-[12px]">· {formatDates(trip.startDate, trip.endDate)}</span>
-                )}
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Free text input — demoted to "or describe it yourself" */}
+      {/* HERO: Prompt composer right at the top — 100% above the fold */}
       <section aria-labelledby="custom-heading">
-        <p id="custom-heading" className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-gray-400 mb-2 px-1">
-          Or describe it yourself
-        </p>
+        <h2 id="custom-heading" className="sr-only">Describe your family trip</h2>
 
         {/* Context row (F2) — visible chip representation of selected vibe + tags */}
         {contextChips.length > 0 && (
@@ -218,13 +174,13 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
             {contextChips.map((c) => (
               <span
                 key={c.key}
-                className="inline-flex items-center gap-1.5 bg-meadow-50 border border-meadow-200 text-meadow-800 rounded-full pl-2.5 pr-1.5 py-1 text-[12px] font-semibold"
+                className="inline-flex items-center gap-1.5 bg-[#E5FAEE] border border-[#BDEFD2] text-[#0F6B40] rounded-full pl-2.5 pr-1.5 py-1 text-[12px] font-semibold"
               >
                 <Icon name={c.icon} size={12} />
                 <span>{c.label}</span>
                 <button
                   onClick={c.onRemove}
-                  className="w-4 h-4 inline-flex items-center justify-center rounded-full hover:bg-meadow-100 text-meadow-700"
+                  className="w-4 h-4 inline-flex items-center justify-center rounded-full hover:bg-[#D1F7E3] text-[#0F6B40]"
                   aria-label={`Remove ${c.label}`}
                 >
                   <Icon name="x" size={10} />
@@ -234,83 +190,137 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
           </div>
         )}
 
-        <div className="w-full bg-white border-2 border-gray-200 rounded-2xl p-4 shadow-sm focus-within:border-meadow-500 transition">
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleKeyDown}
-            className="min-h-[72px] resize-none w-full outline-none text-[15px] font-body text-gray-900 placeholder:text-gray-400"
-            placeholder="e.g. Beach week in Florida with a toddler"
-          />
-          <div className="flex items-center justify-between mt-2 gap-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+        <div className="w-full bg-white border-2 border-[#C2D0C5] focus-within:border-[#0F6B40] rounded-tl-[8px] rounded-tr-2xl rounded-b-2xl overflow-hidden transition">
+          <div className="p-4 pb-2">
+            <textarea
+              ref={textareaRef}
+              aria-label="Describe your family trip"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="min-h-[82px] resize-none w-full outline-none text-[15px] sm:text-[16px] font-body text-[#102018] placeholder:text-[#5C6E63] leading-relaxed"
+              placeholder="e.g. Rainy weekend in Seattle with a 3-year-old and our golden retriever"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8F6F0] border-t border-[#E6ECE7] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              {TRAVELER_TAGS.map((t) => {
+                const selected = !!tags[t.key];
+                const activeStyle =
+                  t.key === "pet"
+                    ? "bg-[#FFEDE7] border-[#E0522D] text-[#9E2B0E]"
+                    : "bg-[#FFF5D6] border-[#E09B18] text-[#7A4A00]";
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => toggleTag(t.key)}
+                    aria-pressed={selected}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer border ${
+                      selected
+                        ? activeStyle
+                        : "bg-white border-[#D6E0D8] text-[#3E5247] hover:border-[#0F6B40] hover:text-[#0F6B40]"
+                    }`}
+                  >
+                    <Icon name={t.icon} size={13} />
+                    {t.label}
+                  </button>
+                );
+              })}
               {geo && <LocationButton status={geo.status} onRequest={geo.request} onClear={geo.clear} />}
-              <span className="text-[12px] text-gray-400">
-                {"\u2318"}+Enter to send
+              <span className="hidden sm:inline text-[11px] font-mono text-[#5C6E63]">
+                {"\u2318"}+Enter
               </span>
             </div>
             <button
               onClick={() => submit()}
               disabled={!text.trim()}
-              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 bg-meadow-600 hover:bg-meadow-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold px-4 py-2 rounded-xl shadow-sm transition cursor-pointer text-[13px]"
+              className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 bg-[#0F6B40] hover:bg-[#0B5432] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold px-6 py-2.5 rounded-xl transition active:scale-[0.97] cursor-pointer text-[14px]"
             >
-              Plan it <Icon name="arrowRight" size={14} />
+              Plan it
             </button>
           </div>
         </div>
 
-        {/* Vibe row — single-select, visible selection state (F2) */}
-        <div className="mt-3">
-          <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-gray-400 mb-2 px-1">
-            Add a vibe
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {VIBES.map((vibe) => {
-              const selected = activeVibe === vibe.key;
-              return (
-                <button
-                  key={vibe.key}
-                  type="button"
-                  onClick={() => pickVibe(vibe)}
-                  aria-pressed={selected}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition cursor-pointer border ${
-                    selected
-                      ? "bg-gray-900 border-gray-900 text-white"
-                      : "bg-white border-gray-200 text-gray-600 hover:border-meadow-400 hover:text-meadow-700"
-                  }`}
-                >
-                  <Icon name={vibe.icon} size={13} />
-                  {vibe.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Traveler toggles — line-icon variants (F2) */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {TRAVELER_TAGS.map((t) => {
-            const selected = !!tags[t.key];
+        {/* Slim single-row vibe chips */}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+          {VIBES.map((vibe) => {
+            const selected = activeVibe === vibe.key;
             return (
               <button
-                key={t.key}
+                key={vibe.key}
                 type="button"
-                onClick={() => toggleTag(t.key)}
+                onClick={() => pickVibe(vibe)}
                 aria-pressed={selected}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition cursor-pointer border ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold transition cursor-pointer border ${
                   selected
-                    ? "bg-gray-900 border-gray-900 text-white"
-                    : "bg-white border-gray-200 text-gray-600 hover:border-meadow-400 hover:text-meadow-700"
+                    ? "bg-[#0F6B40] border-[#0F6B40] text-white"
+                    : "bg-white border-[#E1E8E2] text-[#3E5247] hover:border-[#19A95E] hover:text-[#0F6B40]"
                 }`}
               >
-                <Icon name={t.icon} size={13} />
-                {t.label}
+                <Icon name={vibe.icon} size={12} />
+                {vibe.label}
               </button>
             );
           })}
         </div>
       </section>
+
+      {/* Compact ready-made adventure cards — still visible above the fold */}
+      <section aria-labelledby="examples-heading">
+        <p id="examples-heading" className="text-[11px] font-mono font-bold uppercase tracking-[0.16em] text-[#5C6E63] mb-2 px-1">
+          Or jump into a ready-made adventure
+        </p>
+        <div className="grid sm:grid-cols-3 gap-2.5">
+          {EXAMPLES.map((ex, idx) => {
+            const tileTone =
+              idx === 0
+                ? "bg-[#E5FAEE] text-[#0F6B40] border-[#BDEFD2]"
+                : idx === 1
+                  ? "bg-[#E6F6FE] text-[#075985] border-[#BAE6FD]"
+                  : "bg-[#FFF5D6] text-[#7A4A00] border-[#F4C86A]";
+            return (
+              <button
+                key={ex.key}
+                onClick={() => runExample(ex)}
+                className="flex items-center gap-3 text-left bg-white border border-[#E1E8E2] hover:border-[#19A95E] rounded-tl-[6px] rounded-tr-2xl rounded-b-2xl px-3.5 py-3 transition active:scale-[0.98] group cursor-pointer"
+              >
+                <span className={`w-9 h-9 shrink-0 rounded-xl border inline-flex items-center justify-center transition ${tileTone}`}>
+                  <Icon name={ex.icon} size={17} />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display font-bold text-[13px] text-[#102018] leading-snug truncate">{ex.title}</p>
+                  <p className="text-[11px] text-[#5C6E63] mt-0.5 leading-snug truncate">{ex.sub}</p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Recent trips — only when they exist (F10) */}
+      {recentTrips.length > 0 && (
+        <section aria-labelledby="recent-heading">
+          <p id="recent-heading" className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-[#5C6E63] mb-2 px-1 flex items-center gap-1.5">
+            <Icon name="history" size={12} /> Recent trips
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {recentTrips.map((trip) => (
+              <button
+                key={`${trip.destination}-${trip.savedAt}`}
+                onClick={() => rerunRecent(trip)}
+                className="inline-flex items-center gap-2 bg-white border border-[#E1E8E2] hover:border-[#19A95E] rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[#3E5247] hover:text-[#0F6B40] transition cursor-pointer"
+              >
+                <Icon name="pin" size={12} />
+                <span>{trip.destination}</span>
+                {trip.startDate && (
+                  <span className="text-[#5C6E63] text-[12px]">· {formatDates(trip.startDate, trip.endDate)}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

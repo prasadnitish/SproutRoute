@@ -41,7 +41,7 @@ test('shared URL renders the same itinerary with zero generation or enrichment r
   await page.goto(`/s#${token}`);
   await expect(page.getByRole('heading', { name: 'Maui, Hawaii', level: 2 })).toBeVisible();
   await expect(page.getByText('Road to Hana').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Mon, Apr 13' }).click();
+  await page.getByRole('tab', { name: 'Mon, Apr 13' }).click();
   await expect(page.getByText('Snorkeling at Molokini').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit trip', exact: true })).toHaveCount(0);
   await expect(page.getByText(/original prompt and imported profile are not shared/)).toBeVisible();
@@ -57,8 +57,8 @@ test('shared URL invites viewers to get the app and shows a read-only packing li
   await expect(page.getByText('Planned with SproutRoute, a free family trip planner for iPhone.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Get it on the App Store' })).toHaveAttribute('href', 'https://apps.apple.com/app/id6759532704');
   await expect(page.getByRole('link', { name: 'Plan your own trip' })).toHaveAttribute('href', '/');
-  await expect(page.getByRole('button', { name: /Safety/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /Pack/ }).click();
+  await expect(page.getByRole('tab', { name: /Safety/ })).toHaveCount(0);
+  await page.getByRole('tab', { name: /Pack/ }).click();
   await expect(page.getByText('Rain jacket')).toBeVisible();
   await page.getByRole('checkbox').first().check();
   await expect(page.getByText('1 of 2 items packed')).toBeVisible();

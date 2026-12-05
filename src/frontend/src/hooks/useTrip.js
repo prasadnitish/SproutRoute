@@ -626,7 +626,7 @@ export function useTrip() {
     setSafetyData(null);
     setPetSafetyData(null);
     setCarSeatData(null);
-    setProgress({itinerary:'done',weather:'done',packing:'done'});
+    setProgress({ resolve: 'done', itinerary: 'done', weather: 'done', packing: 'done', safety: 'done' });
     setScreenWithHistory('results');
   },[setScreenWithHistory]);
 

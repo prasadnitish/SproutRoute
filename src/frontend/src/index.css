@@ -2,13 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --sr-emerald-deep: #0f6b40;
+  --sr-emerald-pressed: #0b5432;
+  --sr-emerald-bright: #19a95e;
+  --sr-emerald-soft: #e5faee;
+  --sr-sun-gold: #f4a61d;
+  --sr-sun-ink: #7a4a00;
+  --sr-sun-soft: #fff5d6;
+  --sr-coral-pop: #e0522d;
+  --sr-coral-ink: #9e2b0e;
+  --sr-coral-soft: #ffede7;
+  --sr-sky-pop: #0ea5e9;
+  --sr-sky-ink: #075985;
+  --sr-sky-soft: #e6f6fe;
+  --sr-canvas: #fcfbf7;
+  --sr-surface: #ffffff;
+  --sr-tonal: #f2f5f1;
+  --sr-border: #e1e8e2;
+  --sr-border-strong: #c2d0c5;
+  --sr-ink: #102018;
+  --sr-ink-secondary: #3e5247;
+  --sr-ink-muted: #5c6e63;
+  --sr-ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --sr-ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 body {
   margin: 0;
   font-family: "Inter Variable", "Inter", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #f9fafb;
-  color: #334155;
+  background: var(--sr-canvas);
+  color: var(--sr-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 #root {
@@ -16,20 +43,224 @@ body {
   position: relative;
 }
 
-/* Subtle nature-inspired background texture */
-#root::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background-image: radial-gradient(
-      circle at 15% 10%,
-      rgba(129, 199, 132, 0.07),
-      transparent 40%
-    ),
-    radial-gradient(circle at 85% 5%, rgba(79, 195, 247, 0.06), transparent 35%),
-    radial-gradient(circle at 50% 95%, rgba(46, 125, 50, 0.04), transparent 40%);
+/* Deliberate Living Vine & 3D Botanical Animations (Gate 4 Locked Spec) */
+.sr-vine-stage {
+  position: relative;
+  padding-left: 34px;
+  perspective: 950px;
+}
+
+.sr-vine-stem {
+  position: absolute;
+  left: 4px;
+  top: 8px;
+  bottom: 16px;
+  width: 28px;
   pointer-events: none;
-  z-index: 0;
+}
+
+.sr-vine-path {
+  stroke: var(--sr-emerald-bright);
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 640;
+  stroke-dashoffset: 640;
+  animation: srDrawVine 850ms var(--sr-ease-spring) forwards;
+}
+
+@keyframes srDrawVine {
+  from {
+    stroke-dashoffset: 640;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.sr-leaf-card {
+  border-radius: 4px 18px 18px 18px;
+  transform-origin: left center;
+  opacity: 0;
+  animation: srLeafUnfurl 620ms var(--sr-ease-spring) forwards;
+  animation-delay: calc(var(--leaf-index, 0) * 150ms);
+  transition: transform 220ms var(--sr-ease-spring), border-color 160ms var(--sr-ease-tactile);
+}
+
+.sr-leaf-card:hover {
+  transform: translateX(3px) rotateY(-2.5deg);
+}
+
+.sr-leaf-card:active {
+  transform: scale(0.98) rotateX(3deg);
+}
+
+@keyframes srLeafUnfurl {
+  0% {
+    opacity: 0;
+    transform: rotateX(-22deg) rotateY(-12deg) translateY(20px) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateX(0deg) rotateY(0deg) translateY(0) scale(1);
+  }
+}
+
+.sr-leaf-bud {
+  position: absolute;
+  left: -31px;
+  top: 12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 2px 12px 12px 12px;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--sr-canvas);
+  transform: rotate(-10deg);
+}
+
+.sr-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1.5px dashed var(--sr-sun-gold);
+  background: var(--sr-sun-soft);
+  color: var(--sr-sun-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sr-stamp-slam {
+  animation: srStampSlam 520ms var(--sr-ease-spring) forwards;
+}
+
+@keyframes srStampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(-14deg) translateY(-10px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-2deg) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-2deg) translateY(0);
+  }
+}
+
+.sr-sheet-3d {
+  animation: srSheetRise3D 460ms var(--sr-ease-spring) forwards;
+}
+
+@keyframes srSheetRise3D {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.sr-pack-flip {
+  transition: transform 380ms var(--sr-ease-spring), background-color 200ms, border-color 200ms;
+}
+
+.sr-pack-flip.is-checked {
+  transform: rotateY(360deg);
+}
+
+/* Horizontal scrolling safety ticker strip */
+.sr-ticker-viewport {
+  overflow: hidden;
+  position: relative;
+  mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 24px, black calc(100% - 24px), transparent);
+}
+
+.sr-ticker-track {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  width: max-content;
+  animation: srTickerScroll 34s linear infinite;
+}
+
+.sr-ticker-viewport:hover .sr-ticker-track,
+.sr-ticker-viewport:focus-within .sr-ticker-track {
+  animation-play-state: paused;
+}
+
+@keyframes srTickerScroll {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+/* Destination postcard 3D entrance on GeneratingScreen */
+.sr-postcard-enter {
+  animation: srPostcardIn 680ms var(--sr-ease-spring) forwards;
+}
+
+@keyframes srPostcardIn {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-8deg) translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0deg) translateY(0) scale(1);
+  }
+}
+
+/* First-time tab coachmark pop */
+.sr-coach-pop {
+  animation: srCoachPop 460ms var(--sr-ease-spring) forwards;
+}
+
+@keyframes srCoachPop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sr-vine-path,
+  .sr-leaf-card,
+  .sr-stamp-slam,
+  .sr-sheet-3d,
+  .sr-pack-flip,
+  .sr-postcard-enter,
+  .sr-coach-pop {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .sr-ticker-track {
+    animation: none !important;
+    flex-wrap: wrap;
+    width: auto;
+  }
 }
 
 /* Wizard step slide-in animation */

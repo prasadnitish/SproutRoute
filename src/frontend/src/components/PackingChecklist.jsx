@@ -292,15 +292,15 @@ export default function PackingChecklist({ packingList, onUpdate, readOnly = fal
                     return (
                       <div key={itemId}>
                         <label
-                          className={`flex items-start gap-3 p-2.5 rounded-xl cursor-pointer transition-all ${
-                            isChecked ? "bg-meadow-50/70" : "hover:bg-gray-50"
+                          className={`flex items-start gap-3 p-2.5 rounded-xl cursor-pointer transition-all border ${
+                            isChecked ? "bg-[#E5FAEE] border-[#9EE2BD]" : "bg-white border-transparent hover:bg-[#F2F5F1]"
                           }`}
                         >
                           <input
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => toggleItem(itemId)}
-                            className="mt-1 h-4 w-4 rounded accent-meadow-600"
+                            className={`sr-pack-flip mt-0.5 h-5 w-5 rounded accent-[#0F6B40] ${isChecked ? "is-checked" : ""}`}
                           />
                           <div className="flex-1 min-w-0">
                             <div className="flex items-baseline gap-1.5 flex-wrap">

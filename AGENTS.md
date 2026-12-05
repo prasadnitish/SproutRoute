@@ -324,3 +324,13 @@ Skills are in `.Codex/skills/` — use them for consistent workflows:
 3. The browser still uses legacy `POST /api/generate` for packing in the live flow even though `/api/v1/trip/packing` exists.
 4. `ProfileImportModal` is localStorage-first today; auth-backed profile routes exist but are not the default browser import path.
 5. For the current code map and route graph, read `docs/WEB_CODE_GRAPH.md` after this file.
+
+---
+
+## Locked Design System Rules (Gate 4 — Binding)
+
+Read `DESIGN_SPEC.md` before changing any frontend screen, component, modal, or stylesheet:
+1. **Palette & Surfaces:** Use the locked **Bright Sunlit Botanical** tokens (`#FCFBF7` canvas, `#FFFFFF` surface, `#0F6B40` emerald primary, `#19A95E` living vine, `#F4A61D` sun gold, `#E0522D` coral, `#0EA5E9` sky). Elevation comes from `1px` `#E1E8E2` borders and tonal surfaces — **no purple/blue gradients, no glassmorphism, no heavy shadows, no colored left borders, no arrows on buttons**.
+2. **Typography & Icons:** `Satoshi` (headings) + `General Sans` (body/controls with `tabular-nums`), falling back cleanly to `Space Grotesk Variable` / `Inter Variable`. Use rounded `2px` duotone icons consistently across nav, weather, crew, stop tiles, and packing rows.
+3. **Living Vine & Deliberate 3D Motion:** Itinerary stops render as tucked-corner leaf cards (`4px 18px 18px 18px`) growing off a curved emerald vine with numbered leaf buds. Keep vine draw (`850ms`), 3D leaf unfurl (`620ms`, `150ms` stagger), 3D spatial sheet (`460ms`), 3D stamp slam (`520ms`), and 3D packing flip (`380ms`) clearly visible, and collapse all 3D motion under `@media (prefers-reduced-motion: reduce)`.
+4. **Accessibility:** Valid `role="tablist"`/`role="tab"` on tab bars, `role="dialog"` + `aria-modal="true"` + `Escape` + focus return on all sheets/modals (`ActivityDetailPanel`, `ProfileImportModal`, `AccountPanel`, `ShareTripDialog`, `AiConsentSheet`), and `≥ 44×44px` touch targets on mobile.

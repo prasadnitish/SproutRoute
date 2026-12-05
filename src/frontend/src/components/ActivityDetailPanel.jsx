@@ -1,4 +1,15 @@
+import { useEffect } from "react";
+
 export default function ActivityDetailPanel({ activity, placesData, isOpen, onClose }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") onClose?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!activity) return null;
 
   const name = activity.name || activity.title || "Activity";
@@ -27,9 +38,12 @@ export default function ActivityDetailPanel({ activity, placesData, isOpen, onCl
         />
       )}
 
-      {/* Panel */}
+      {/* Panel — valid ARIA dialog + 3D spatial entrance */}
       <div
-        className={`fixed top-0 right-0 bottom-0 w-full sm:w-[380px] bg-white border-l border-gray-200 shadow-2xl z-50 overflow-y-auto transition-transform duration-300 ${
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="activity-detail-title"
+        className={`fixed top-0 right-0 bottom-0 w-full sm:w-[390px] bg-white border-l border-[#E1E8E2] z-50 overflow-y-auto sr-sheet-3d ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >

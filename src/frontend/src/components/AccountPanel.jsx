@@ -16,10 +16,12 @@ import AccountDeletion, {
 } from "./AccountDeletion.jsx";
 
 const button =
-  "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60";
+  "rounded-xl border border-[#C2D0C5] bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#102018] hover:bg-[#F2F5F1] disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
+const primaryButton =
+  "rounded-xl border border-[#0F6B40] bg-[#0F6B40] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#0B5432] disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
 const input =
-  "block w-full rounded-lg border border-gray-400 bg-white p-2 text-gray-900";
-const title = "text-lg font-bold text-gray-900";
+  "block w-full rounded-xl border border-[#C2D0C5] bg-white p-2.5 text-[#102018] focus:outline-2 focus:outline-[#0F6B40]";
+const title = "text-lg font-display font-bold text-[#102018]";
 const providers = ["google", "apple"];
 const providerName = (provider) =>
   provider[0].toUpperCase() + provider.slice(1);
@@ -243,7 +245,7 @@ export default function AccountPanel({
 
   return (
     <>
-      <button type="button" className={button} onClick={show}>
+      <button type="button" className={tripData ? primaryButton : button} onClick={show}>
         {tripData ? "Save trip" : "My account"}
       </button>
       {open && (
@@ -461,6 +463,7 @@ export default function AccountPanel({
                     .map((i) => providerName(i.provider))
                     .join(", ") || "Signed in"}
                 </p>
+                <div className="mt-2 flex flex-wrap gap-2">
                 {providers
                   .filter(
                     (p) => !user.identities?.some((i) => i.provider === p),
@@ -478,6 +481,7 @@ export default function AccountPanel({
                 <button className={button} onClick={() => setMerge(!merge)}>
                   Merge an existing account
                 </button>
+                </div>
                 {merge && (
                   <MergeAccount
                     session={session}
@@ -488,6 +492,7 @@ export default function AccountPanel({
                   />
                 )}
               </section>
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-[#E1E8E2]">
               <button
                 className={button}
                 onClick={() =>
@@ -511,6 +516,7 @@ export default function AccountPanel({
                   setRows([]);
                 }}
               />
+              </div>
             </div>
           )}
         </dialog>

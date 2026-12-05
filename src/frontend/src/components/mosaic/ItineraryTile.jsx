@@ -156,18 +156,38 @@ function DaycareSuggestion({ onOpenSafety }) {
   );
 }
 
-function ActivityCard({ activity, onTap, hasPets, onOpenSafety }) {
+function formatDuration(raw) {
+  if (raw == null || raw === "") return "";
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return raw >= 60 ? `${Math.round((raw / 60) * 10) / 10}h` : `${raw}min`;
+  }
+  const str = String(raw).trim();
+  const num = Number(str);
+  if (Number.isFinite(num) && str !== "") {
+    return num >= 60 ? `${Math.round((num / 60) * 10) / 10}h` : `${num}min`;
+  }
+  return str;
+}
+
+function ActivityCard({ activity, onTap, hasPets, onOpenSafety, index = 0 }) {
   const isMeal = activity.isMeal || activity.status === "meal";
   const isClosed = activity.status === "closed";
+  const isPetSpot = activity.petFriendly === true;
   const name = activity.name || activity.title || "Activity";
   const iconName = isMeal ? "food" : categoryIconName(activity.category);
   const enriched = activity.enriched;
   const photoUrl = enriched?.photos?.[0];
+  const budColor = isMeal
+    ? "bg-[#F4A61D] text-[#102018]"
+    : isPetSpot
+      ? "bg-[#E0522D] text-white"
+      : "bg-[#19A95E] text-white";
 
   return (
     <div
       role="button"
       tabIndex={0}
+      style={{ "--leaf-index": index }}
       onClick={() => onTap?.(activity)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -176,32 +196,41 @@ function ActivityCard({ activity, onTap, hasPets, onOpenSafety }) {
         }
       }}
       aria-label={`View details for ${name}`}
-      className={`relative flex gap-3 p-3 rounded-xl border transition cursor-pointer ${
+      className={`sr-leaf-card relative flex gap-3 p-3.5 border cursor-pointer ${
         isClosed
-          ? "border-red-100 bg-red-50/50 opacity-75"
+          ? "border-[#F3D5D0] bg-[#FEEEEE] opacity-80"
           : isMeal
-            ? "border-amber-100 bg-amber-50/40 hover:bg-amber-50"
-            : "border-transparent hover:bg-meadow-50/60 hover:border-meadow-200"
+            ? "border-[#F4C86A] bg-[#FFFDF5] hover:border-[#F4A61D]"
+            : "border-[#E1E8E2] bg-white hover:border-[#19A95E]"
       }`}
     >
-      {/* Timeline / thumbnail rail */}
+      <span className={`sr-leaf-bud ${budColor}`} aria-hidden="true">
+        {index + 1}
+      </span>
+      {/* Timeline / visual duotone tile rail */}
       <div className="flex flex-col items-center flex-shrink-0 w-14">
         {activity.scheduledStart && (
-          <span className={`text-[13px] font-semibold ${isMeal ? "text-amber-700" : "text-meadow-700"}`}>
+          <span className={`text-[13px] font-semibold ${isMeal ? "text-[#7A4A00]" : "text-[#0F6B40]"}`}>
             {activity.scheduledStart}
           </span>
         )}
-        <div className={`w-10 h-10 rounded-lg flex items-center justify-center mt-1 overflow-hidden ${
-          photoUrl ? "" : isMeal ? "bg-amber-100 text-amber-700" : "bg-meadow-50 text-meadow-700"
+        <div className={`w-10 h-10 rounded-xl flex items-center justify-center mt-1 overflow-hidden ${
+          photoUrl
+            ? ""
+            : isMeal
+              ? "bg-[#FFF5D6] text-[#7A4A00]"
+              : isPetSpot
+                ? "bg-[#FFEDE7] text-[#9E2B0E]"
+                : "bg-[#E5FAEE] text-[#0F6B40]"
         }`}>
           {photoUrl ? (
-            <img src={photoUrl} alt={name} className="w-full h-full object-cover rounded-lg" />
+            <img src={photoUrl} alt={name} className="w-full h-full object-cover rounded-xl" />
           ) : (
             <Icon name={iconName} size={18} />
           )}
         </div>
         {activity.scheduledEnd && (
-          <span className="text-[11px] text-gray-400 mt-1">{activity.scheduledEnd}</span>
+          <span className="text-[11px] text-[#5C6E63] mt-1">{activity.scheduledEnd}</span>
         )}
       </div>
 
@@ -277,10 +306,8 @@ function ActivityCard({ activity, onTap, hasPets, onOpenSafety }) {
         )}
 
         {activity.duration && !isMeal && (
-          <span className="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider bg-gray-100 text-gray-600 rounded-full px-2 py-0.5 mt-1.5">
-            {activity.duration >= 60
-              ? `${Math.round((activity.duration / 60) * 10) / 10}h`
-              : `${activity.duration}min`}
+          <span className="inline-block text-[11px] font-mono font-semibold uppercase tracking-wider bg-[#F2F5F1] text-[#3E5247] rounded-full px-2.5 py-0.5 mt-1.5">
+            {formatDuration(activity.duration)}
           </span>
         )}
       </div>
@@ -523,7 +550,13 @@ export default function ItineraryTile({
         </p>
       )}
 
-      <div className="space-y-1">
+      {/* Living Vine Timeline — key={activeDay} replays deliberate 850ms vine + 620ms 3D leaf unfurl */}
+      <div key={`vine-day-${activeDay}`} className={activities.length > 0 ? "sr-vine-stage space-y-3 mt-1" : "space-y-2 mt-1"}>
+        {activities.length > 0 && (
+          <svg className="sr-vine-stem h-[calc(100%-24px)]" viewBox="0 0 28 420" preserveAspectRatio="none" aria-hidden="true">
+            <path className="sr-vine-path" d="M14 0 C 6 70, 22 150, 14 230 C 6 310, 20 365, 14 420" />
+          </svg>
+        )}
         {activities.map((activity, i) => {
           const stopName = activity.name || activity.title || "Stop";
           return (
@@ -531,6 +564,7 @@ export default function ItineraryTile({
               <div className="relative flex items-start gap-1">
                 <div className="flex-1 min-w-0">
                   <ActivityCard
+                    index={i}
                     activity={activity}
                     onTap={activity.isCustom ? undefined : onActivityTap}
                     hasPets={hasPets}

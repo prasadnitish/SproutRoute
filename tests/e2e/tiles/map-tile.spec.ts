@@ -67,7 +67,7 @@ test("eight-day itinerary and map fit a narrow screen without page overflow", as
     })),
   }) });
   await goToResults(page);
-  await expect(page.getByRole("button", { name: /Sun, Apr 19/i })).toBeAttached();
+  await expect(page.getByRole("tab", { name: /Sun, Apr 19/i })).toBeAttached();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole("region", { name: /day map day 1 route/i })).toBeVisible();
 });

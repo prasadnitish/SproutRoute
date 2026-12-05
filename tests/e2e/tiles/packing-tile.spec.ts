@@ -5,7 +5,7 @@
 import { test, expect } from "@playwright/test";
 import { mockAllApis, goToResults } from "../fixtures/mock-api";
 
-const packTab = (page) => page.getByRole("button", { name: /^pack/i });
+const packTab = (page) => page.getByRole("tab", { name: /^pack/i });
 
 test.describe("PackingTile (stub — full tests blocked pending component integration)", () => {
   test.beforeEach(async ({ page }) => {

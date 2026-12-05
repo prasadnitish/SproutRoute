@@ -9,6 +9,8 @@ import ProfileImportModal from "./components/ProfileImportModal.jsx";
 import ShareTripDialog from "./components/ShareTripDialog.jsx";
 import SharedTripScreen from "./screens/SharedTripScreen.jsx";
 import { Icon } from "./components/Icon.jsx";
+import SproutLogo from "./components/SproutLogo.jsx";
+import SplashScreen, { shouldShowSplash } from "./components/SplashScreen.jsx";
 import AnalyticsConsent from "./components/AnalyticsConsent.jsx";
 import AiConsentSheet from "./components/AiConsentSheet.jsx";
 import { hasAiConsent, grantAiConsent, withdrawAiConsent } from "./utils/aiConsent.js";
@@ -38,6 +40,7 @@ function PlannerApp() {
   const [showImport, setShowImport] = useState(false);
   const [savedProfile, setSavedProfile] = useState(loadSavedProfile);
   const [showShare, setShowShare] = useState(false);
+  const [showSplash, setShowSplash] = useState(() => shouldShowSplash());
   // AI data consent: nothing is sent for planning until the visitor agrees.
   const [aiConsent, setAiConsent] = useState(() => hasAiConsent());
   const [showAiConsent, setShowAiConsent] = useState(false);
@@ -63,22 +66,23 @@ function PlannerApp() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f9fafb] font-body">
-      {/* Sticky Nav */}
-      <nav className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-gray-200 px-4 py-3">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          {/* Logo — always returns to home (F9) */}
+    <div className="min-h-screen bg-[#FCFBF7] font-body text-[#102018]">
+      {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      {/* Sticky Nav — Crisp 1px border, zero blur, zero 390px collision */}
+      <nav className="sticky top-0 z-30 bg-white border-b border-[#E1E8E2] px-3 sm:px-4 py-2">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+          {/* Logo — unified tree-route.svg mark matching iOS */}
           <button
             onClick={goHome}
-            className="flex items-center gap-2 font-display font-extrabold text-lg cursor-pointer"
+            className="flex items-center gap-2 font-display font-extrabold text-[16px] sm:text-lg cursor-pointer shrink-0 whitespace-nowrap"
             aria-label="SproutRoute home"
           >
-            <img src="/logo.svg" alt="" className="w-8 h-8 rounded-lg" />
-            <span className="text-gray-900">Sprout</span>
-            <span className="text-meadow-600">Route</span>
+            <SproutLogo size={30} className="shrink-0" />
+            <span className="text-[#102018]">Sprout</span>
+            <span className="text-[#0F6B40] -ml-1.5">Route</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Suspense fallback={null}>
               <AccountPanel tripData={trip.screen === 'results' && trip.tripData?._complete
                 ? {...trip.tripData,packingList:trip.packingList} : null}
@@ -86,21 +90,24 @@ function PlannerApp() {
                 initiallyOpen={window.location.pathname === '/account'}
                 onOpenTrip={trip.restoreSavedTrip}
                 profile={savedProfile}
-                onProfile={setSavedProfile} />
+                onProfile={(p) => {
+                  setSavedProfile(p);
+                  try { if (p) localStorage.setItem("sprout:profile", JSON.stringify(p)); } catch {}
+                }} />
             </Suspense>
             {/* Explicit back arrow when past the input screen (F9) */}
             {trip.screen === "results" && (
               <button
                 onClick={trip.goBack}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-gray-600 hover:text-gray-900 border border-gray-200 hover:border-gray-300 rounded-lg px-2.5 py-1.5 transition"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#3E5247] hover:text-[#102018] bg-white border border-[#C2D0C5] hover:bg-[#F2F5F1] rounded-lg px-2.5 min-h-[36px] transition whitespace-nowrap"
                 aria-label="Back to input"
               >
-                <Icon name="arrowLeft" size={14} /> Back
+                <Icon name="arrowLeft" size={14} /> <span className="hidden sm:inline">Back</span>
               </button>
             )}
 
             {trip.screen === "results" && trip.tripData?.parsed?.destination && (
-              <span className="hidden sm:inline-flex items-center gap-1 bg-meadow-50 text-meadow-700 border border-meadow-200 rounded-full px-3 py-1 text-xs font-semibold">
+              <span className="hidden md:inline-flex items-center gap-1 bg-[#E5FAEE] text-[#0F6B40] border border-[#BDEFD2] rounded-full px-3 py-1 text-xs font-semibold">
                 <Icon name="pin" size={12} /> {trip.tripData.parsed.destination}
               </span>
             )}
@@ -108,11 +115,11 @@ function PlannerApp() {
             {trip.screen === "results" && (
               <button
                 onClick={() => setShowShare(true)}
-                className="w-8 h-8 inline-flex items-center justify-center bg-gray-100 hover:bg-meadow-50 rounded-lg text-gray-600 hover:text-meadow-600 transition"
+                className="w-9 h-9 inline-flex items-center justify-center bg-[#F2F5F1] hover:bg-[#E5FAEE] border border-[#E1E8E2] rounded-lg text-[#3E5247] hover:text-[#0F6B40] transition shrink-0"
                 title="Share trip summary"
                 aria-label="Share trip summary"
               >
-                <Icon name="share" size={14} />
+                <Icon name="share" size={15} />
               </button>
             )}
 
@@ -120,10 +127,10 @@ function PlannerApp() {
             {trip.screen === "input" && (
               <button
                 onClick={() => setShowImport(true)}
-                className={`inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg px-2.5 py-1.5 border transition ${
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg px-2.5 min-h-[36px] border transition whitespace-nowrap ${
                   savedProfile
-                    ? "bg-meadow-50 border-meadow-200 text-meadow-700 hover:bg-meadow-100"
-                    : "bg-white border-gray-200 text-gray-600 hover:border-meadow-400 hover:text-meadow-700"
+                    ? "bg-[#E5FAEE] border-[#BDEFD2] text-[#0F6B40] hover:bg-[#D1F7E3]"
+                    : "bg-white border-[#C2D0C5] text-[#3E5247] hover:border-[#0F6B40] hover:text-[#0F6B40]"
                 }`}
                 aria-label={savedProfile ? "Edit profile" : "Import profile"}
               >
@@ -145,9 +152,13 @@ function PlannerApp() {
           />
         )}
         {trip.screen === "input" && (
-          <p className="pb-8 text-center text-[12px] text-gray-500">
-            <button type="button" onClick={() => setShowAiConsent(true)} className="underline underline-offset-2 hover:text-gray-800">
+          <p className="pb-6 text-center text-[12px] text-[#5C6E63] flex items-center justify-center gap-4">
+            <button type="button" onClick={() => setShowAiConsent(true)} className="underline underline-offset-2 hover:text-[#102018] cursor-pointer">
               AI data choices
+            </button>
+            <span aria-hidden="true">·</span>
+            <button type="button" onClick={() => setShowSplash(true)} className="underline underline-offset-2 hover:text-[#0F6B40] cursor-pointer">
+              Replay intro
             </button>
           </p>
         )}
