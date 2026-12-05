@@ -982,6 +982,7 @@ ${pets.map((p) => `- ${p.name || "Unnamed pet"}: ${p.breed || p.type}, ${p.weigh
 - Include a tip about local emergency number (e.g., EU 112, UK 999) in the tips array
 - Consider time zone adjustment in the first-day itinerary if cross-continental travel` : "";
 
+  const railArrival = routePlan?.transitLegs?.find(leg => leg.mode === "train" && leg.toStopId === routeStop?.id);
   const routeStopContext = routeStop ? `
 **MULTI-STOP ROUTE STOP RULES (strict):**
 - This itinerary generation is ONLY for ${routeStop.name}.
@@ -990,6 +991,7 @@ ${pets.map((p) => `- ${p.name || "Unnamed pet"}: ${p.breed || p.type}, ${p.weigh
 - Do NOT schedule activities in ${otherRouteStops.length ? otherRouteStops.join(", ") : "other route stops"}.
 - Do NOT repeat the whole route inside this stop. This stop should feel like staying in ${routeStop.name}, then moving on.
 - Transit between cities belongs in the route timeline, not as multiple city activities inside the same day.
+${railArrival ? "- On the arrival date, use short visits close to each other after the train ride. Avoid full-day and half-day activities on arrival." : ""}
 - If this is a theme park day, use "full day" duration; do not compress major parks into 1-2 hour blocks.` : "";
 
   const profileContext = plannerSummary

@@ -96,7 +96,7 @@ export default function PremiumRouteMap({
         </div>
 
         <RouteLegend points={visiblePoints} />
-        <p className="px-4 pb-2 text-xs text-[var(--sr-ink-secondary)]">{points.length >= 2 ? "Driving route in listed stop order. Check transport options in Google Maps." : "City overview. The daily route appears when stops are ready."}</p>
+        <p className="px-4 pb-2 text-xs text-[var(--sr-ink-secondary)]">{points.length >= 2 ? "The map shows a road preview. See the itinerary for your travel mode." : "City overview. The daily route appears when stops are ready."}</p>
         <div className={`relative bg-[var(--sr-tonal)] ${minHeight}`}>
           {src && !loaded && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--sr-tonal)]">

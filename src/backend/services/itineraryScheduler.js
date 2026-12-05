@@ -110,6 +110,7 @@ const maritimeHours = { hours: "10:00 AM – 5:00 PM" };
 const marketHours = { hours: "8:30 AM – 8:30 PM", monday: "Closed", sunday: "8:30 AM – 5:00 PM" };
 const PUBLISHED_HOURS = new Map([
   ["atomium", atomiumHours], // atomium.be/atomium-opening_hours?lang=en
+  ["kinkaku-ji", { hours: "9:00 AM – 5:00 PM" }], // shokoku-ji.jp/kinkakuji/faq/
   ["rijksmuseum", { hours: "9:00 AM – 5:00 PM" }], // rijksmuseum.nl/en/visit/practical-info/opening-hours-and-prices
   ["belgian comic strip center", comicsHours], // comicscenter.net/en/practical-information/opening-hours-and-admission-fees
   ["comic art museum", comicsHours],
@@ -511,7 +512,11 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
   // Parse meals (new format: { breakfast, lunch, dinner } or legacy string)
   const meals = typeof day.meals === "object" ? day.meals : {};
 
-  let currentTime = parseTime(DEFAULT_SLOTS.morning.start); // 9:00 AM = 540
+  const arrivalLeg = dateStr === options.routeStop?.arrivalDate
+    ? options.routePlan?.transitLegs?.find(leg => leg.toStopId === options.routeStop.id && leg.mode === "train")
+    : null;
+  const railMinutes = Math.max(0, Math.round((Number(arrivalLeg?.estimatedHours) || 0) * 60));
+  let currentTime = parseTime(DEFAULT_SLOTS.morning.start) + railMinutes;
   const scheduled = [];
   const warnings = [];
   const deferredDuplicates = [];

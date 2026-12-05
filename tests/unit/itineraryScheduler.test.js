@@ -371,3 +371,14 @@ test("keeps Monday closure and last admission separate from closing time", () =>
   assert.equal(monday.scheduled.find(activity => activity.id === "market")?.status, "closed");
   assert.ok(tuesday.scheduled.every(activity => !["comics", "maritime"].includes(activity.id)));
 });
+
+test("a rail arrival day reserves the estimated transfer before sightseeing", () => {
+  const activity = makeActivity("walk", "Waterfront walk", "1 hour");
+  const plan = { suggestedActivities: [activity], dailyItinerary: [{ day: "Day 1", activities: [activity.id] }] };
+  const routeStop = { id: "vancouver", name: "Vancouver", arrivalDate: "2027-06-14" };
+  const options = { routeStop, routePlan: { transitLegs: [{ mode: "train", toStopId: routeStop.id, estimatedHours: 3.5 }] } };
+  const [arrival] = scheduleItinerary(plan, {}, "2027-06-14", options);
+  const [followingDay] = scheduleItinerary(plan, {}, "2027-06-15", options);
+  assert.equal(arrival.scheduled[0].scheduledStart, "12:30 PM");
+  assert.equal(followingDay.scheduled[0].scheduledStart, "9:00 AM");
+});
