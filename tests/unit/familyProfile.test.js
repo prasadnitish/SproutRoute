@@ -11,14 +11,14 @@ const trip = {
 };
 
 test("a trip's children and pets become the profile's family section, in the shape iOS decodes", () => {
-  const family = familyFromTrip(trip);
+  const family = familyFromTrip(trip, new Date("2026-12-05T17:00:00Z"));
   assert.deepEqual(family, {
     travelingWith: "2 adults, 2 children, 1 pet",
     kidsDetails: "Children aged 4 and 7",
     kidPreferences: "",
     petContext: "Max (beagle, dog)",
     notes: "",
-    meta: { confidence: "high", sourceBasis: ["trip"] },
+    meta: { confidence: "high", sourceBasis: ["explicit_trip_input"], updatedAt: "2026-12-05T17:00:00.000Z" },
   });
 });
 

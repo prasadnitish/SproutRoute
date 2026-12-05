@@ -1,5 +1,6 @@
 // Turns the family typed into a trip prompt into the family section of an account profile. The shape
-// matches what iOS decodes (FamilyContextProfile): every text field is present, even when empty.
+// matches what iOS decodes (FamilyContextProfile): every text field is present, even when empty, and meta follows
+// ProfileSectionMeta in src/shared/types/profile.ts.
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -13,7 +14,7 @@ function describePet(pet) {
   return kind || "pet";
 }
 
-export function familyFromTrip(tripData) {
+export function familyFromTrip(tripData, now = new Date()) {
   const parsed = tripData?.parsed || {};
   const ages = (parsed.childrenAges || []).map(Number).filter((age) => Number.isFinite(age) && age >= 0 && age <= 18);
   const pets = Array.isArray(parsed.pets) ? parsed.pets : [];
@@ -36,7 +37,7 @@ export function familyFromTrip(tripData) {
     kidPreferences: "",
     petContext: pets.map(describePet).join("; "),
     notes: "",
-    meta: { confidence: "high", sourceBasis: ["trip"] },
+    meta: { confidence: "high", sourceBasis: ["explicit_trip_input"], updatedAt: now.toISOString() },
   };
 }
 
