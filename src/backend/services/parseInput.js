@@ -141,6 +141,13 @@ const COUNTRY_NAMES = [...Array(26 * 26).keys()]
 const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const mentions = (input, phrase) => new RegExp(`(?:^|[^\\p{L}])${escapeRegExp(phrase.toLowerCase())}(?=$|[^\\p{L}])`, "u").test(input);
 
+const CITY_ONLY = new RegExp([
+  String.raw`\b(?:staying|stay)\s+only\s+in\b`,
+  String.raw`\b(?:city limits|no (?:day trips|excursions|side trips))\b`,
+  String.raw`\bwithin\s+(?:the\s+)?city\b`,
+  String.raw`\b(?:don't|do not|won't|will not)\s+(?:want to\s+)?leave\s+(?:the\s+)?(?:city|town)\b`,
+].join("|"), "i");
+
 function detectKnownCountryIntent(text, parsed) {
   const destination = String(parsed?.destination || "").trim().toLowerCase();
   const input = String(text || "").toLowerCase();
@@ -614,7 +621,7 @@ export async function parseInput(text, deps = {}) {
     transportPreferences: textAsksForRail(text) || prefersRail(parsed.transportPreferences)
       ? ["train", ...normalizeStringArray(parsed.transportPreferences, 4).filter(mode => mode.toLowerCase() !== "train")]
       : normalizeStringArray(parsed.transportPreferences, 5),
-    cityOnly: /\b(?:staying|stay)\s+only\s+in\b|\b(?:city limits|no day trips)\b/i.test(text),
+    cityOnly: CITY_ONLY.test(text),
     accessibilityNeeds: normalizeStringArray(parsed.accessibilityNeeds, 5),
     scheduleConstraints: normalizeStringArray(parsed.scheduleConstraints, 6),
     celebrationContext: typeof parsed.celebrationContext === "string" && parsed.celebrationContext.trim()

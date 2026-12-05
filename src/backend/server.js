@@ -274,6 +274,7 @@ async function loadCachedAttractionsForTrip(attractionMemoryService, {
   activities,
   pets,
   planningContext,
+  cityOnly = false,
 }) {
   if (!attractionMemoryService?.getPlanningCandidates) return [];
 
@@ -302,15 +303,19 @@ async function loadCachedAttractionsForTrip(attractionMemoryService, {
     maxResults,
   });
 
+  // A small city's list is topped up from towns within a day trip. A traveler staying only in the city
+  // must not be planned from those, so keep places with no city or with the destination city.
+  const cityKey = value => String(value || "").split(",")[0].normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
+  const list = (Array.isArray(candidates) ? candidates : [])
+    .filter(place => !cityOnly || !cityKey(place?.city_display_name) || cityKey(place.city_display_name) === cityKey(destination));
   // The retrieved set, names only, so a bad itinerary can be told apart: retrieval miss, noisy context, or corpus gap.
-  const list = Array.isArray(candidates) ? candidates : [];
   log.info("attractions:candidates", {
     destination,
     requested: maxResults,
     count: list.length,
     candidates: list.slice(0, 20).map((c) => ({ name: c.canonical_name, category: c.category, status: c.verification_status })),
   });
-  return candidates;
+  return list;
 }
 
 function persistTripAttractionsInBackground(attractionMemoryService, payload) {
@@ -1995,7 +2000,7 @@ export function createApp(deps = {}) {
         throwIfClientClosed();
         const cachedAttractions = await loadCachedAttractionsForTrip(attractionMemoryService, {
           destination, startDate, endDate, coords, countryCode: resolvedCountry,
-          children, activities: safeActivities, pets, planningContext,
+          children, activities: safeActivities, pets, planningContext, cityOnly: req.body?.cityOnly === true,
         });
         return { planningContext, cachedAttractions };
       };
@@ -2031,7 +2036,7 @@ export function createApp(deps = {}) {
             let scheduled = null;
             try {
               const chunkStartDate = chunks[meta.chunk - 1]?.startDate || startDate;
-              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0, center: coords, cachedAttractions, cityOnly: tripPayload.cityOnly });
+              scheduled = scheduleItinerary(chunkResult, {}, chunkStartDate, { hasChildren: children.length > 0, center: coords, cachedAttractions, cityOnly: tripPayload.cityOnly, destination });
             } catch (scheduleErr) {
               log.warn("stream:schedule-failed", { reqId, chunk: meta.chunk, ...errorFields(scheduleErr) });
             }

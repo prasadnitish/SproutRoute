@@ -439,3 +439,20 @@ test("a dinner spot closed that day is flagged", () => {
   const [day] = scheduleItinerary(plan, { "Cafe X": { openingHours: ["Wednesday: Closed"] } }, "2027-09-08");
   assert.match(day.scheduled.find(activity => activity.isMeal)?.warning || "", /closed/);
 });
+
+test("a city-only trip drops Uji and Kameoka excursions and names the city in the warning", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("gold", "Kinkaku-ji", "1.5 hours"),
+      makeActivity("uji", "Byodo-in Temple", "2 hours"),
+      makeActivity("tea", "Uji matcha tasting", "1 hour"),
+      makeActivity("boat", "Hozugawa River Boat Ride from Kameoka", "2 hours"),
+    ],
+    dailyItinerary: [{ day: "Day 1", activities: ["gold", "uji", "tea", "boat"] }],
+  };
+  const [day] = scheduleItinerary(plan, {}, "2027-10-05", { cityOnly: true, destination: "Kyoto, Japan" });
+  assert.deepEqual(day.scheduled.filter(activity => !activity.isMeal).map(activity => activity.id), ["gold"]);
+  const outside = day.warnings.filter(warning => warning.type === "outside_city");
+  assert.equal(outside.length, 3);
+  assert.ok(outside.every(warning => /outside Kyoto\b/.test(warning.message)), JSON.stringify(outside));
+});

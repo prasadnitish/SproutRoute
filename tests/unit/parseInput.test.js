@@ -501,3 +501,21 @@ describe("named cities are never replaced by a country starter route", () => {
     assert.deepEqual(result.stops.map(stop => stop.name), DEFAULT_US);
   });
 });
+
+describe("city-only wording", () => {
+  const ai = async () => JSON.stringify({ destination: "Kyoto, Japan", startDate: "2027-10-04", endDate: "2027-10-06" });
+  for (const text of [
+    "Three days in Kyoto, Oct 4-6 2027, staying only in Kyoto",
+    "Kyoto Oct 4-6 2027, no excursions please",
+    "Kyoto Oct 4-6 2027, keep everything within the city",
+    "Kyoto Oct 4-6 2027, we don't want to leave the city",
+    "Kyoto Oct 4-6 2027, no side trips",
+  ]) {
+    it(`marks "${text}" as city-only`, async () => {
+      assert.equal((await parseInput(text, { callAI: ai })).cityOnly, true);
+    });
+  }
+  it("leaves an ordinary trip open to day trips", async () => {
+    assert.equal((await parseInput("Kyoto Oct 4-6 2027 with a day trip to Nara", { callAI: ai })).cityOnly, false);
+  });
+});

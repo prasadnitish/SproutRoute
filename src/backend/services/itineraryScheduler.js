@@ -119,7 +119,8 @@ const PUBLISHED_HOURS = new Map([
   ["marche des enfants rouges", marketHours], // paris.fr/lieux/marche-couvert-des-enfants-rouges-5461
   ["marche couvert des enfants rouges", marketHours],
 ]);
-const OUTSIDE_KYOTO_CITY = /\b(?:nintendo museum|hozuga?wa river (?:boat|cruise)|hozu river (?:boat|cruise))\b/i;
+// Excursions that leave Kyoto city (Uji, Kameoka). A backstop for city-only trips when the model ignores the rule.
+const OUTSIDE_KYOTO_CITY = /\b(?:nintendo museum|hozu(?:ga)?(?:wa)? river (?:boat|cruise)|byodo-?in|uji|kameoka)\b/i;
 
 function activityHours(name, enriched, dayOfWeek, candidates) {
   const openingHours = enriched?.openingHours
@@ -557,7 +558,8 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
     }
 
     if (options.cityOnly && OUTSIDE_KYOTO_CITY.test(name)) {
-      warnings.push({ activity: name, type: "outside_city", message: `${name} requires travel outside Kyoto city.` });
+      const city = String(options.routeStop?.name || options.destination || "Kyoto").split(",")[0].trim();
+      warnings.push({ activity: name, type: "outside_city", message: `${name} requires travel outside ${city}.` });
       continue;
     }
 
