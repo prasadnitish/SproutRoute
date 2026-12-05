@@ -228,7 +228,7 @@ test("GET /api/v1/meta/capabilities includes ios26Features when client=ios", asy
   assert.strictEqual(typeof res.body.ios26Features.appIntents, "boolean");
   assert.strictEqual(res.body.ios26Features.liquidGlass, false, "Liquid Glass should stay off until the UI is migrated");
   assert.strictEqual(res.body.ios26Features.weatherKitFastPath, true, "WeatherKit fast path is implemented in the iOS app");
-  assert.strictEqual(res.body.ios26Features.foundationModelRecap, true, "Foundation Models recap is implemented in the iOS app");
+  assert.strictEqual(res.body.ios26Features.foundationModelRecap, false, "The on-device recap was removed from the iOS app; the key stays because iOS builds 20 and 21 require it");
   assert.strictEqual(res.body.ios26Features.appIntents, true, "App Intents are implemented in the iOS app");
 });
 

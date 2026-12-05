@@ -1397,7 +1397,8 @@ export function createApp(deps = {}) {
       payload.ios26Features = {
         liquidGlass: false,
         weatherKitFastPath: true,
-        foundationModelRecap: true,
+        // The on-device recap was removed. iOS builds 20 and 21 require the key, so it stays, set to false.
+        foundationModelRecap: false,
         appIntents: true,
       };
     }
