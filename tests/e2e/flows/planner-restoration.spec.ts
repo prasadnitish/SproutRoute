@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mockAllApis } from "../fixtures/mock-api";
+import { MOCK_PARSED_INPUT } from "../fixtures/trip-data";
 
 const promptBox = (page: Page) => page.getByRole("textbox", { name: "Describe your family trip" });
 const planButton = (page: Page) => page.getByRole("button", { name: /plan it/i });
@@ -29,13 +30,31 @@ test("browser Forward restores a finished trip after Back", async ({ page }) => 
 
 test("recent trip reuses the submitted dates and travelers", async ({ page }) => {
   const prompt = "Maui April 12–19 with my six-year-old and our dog";
+  const travelers = { adults: 2, childrenAges: [6], pets: [{ type: "dog" }] };
+  const dates = { startDate: "2026-04-12", endDate: "2026-04-19" };
+  await page.route("**/api/v1/trip/parse-input", route =>
+    route.fulfill({ json: { ...MOCK_PARSED_INPUT, ...travelers, ...dates } }));
+  const parsedPrompts: string[] = [];
+  let streams = 0;
+  page.on("request", req => {
+    if (req.url().endsWith("/trip/parse-input")) parsedPrompts.push(req.postDataJSON().text);
+    if (req.url().endsWith("/trip/stream")) streams++;
+  });
   await submit(page, prompt);
   await expect(results(page)).toBeVisible();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("sprout:recentTrips"))).toBeTruthy();
+  const storedTrip = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("sproutroute_trip") || "{}").value);
+  await expect.poll(storedTrip).toMatchObject({
+    _complete: true, parsed: { ...travelers, ...dates }, packingList: expect.any(Object),
+    safetyData: expect.any(Object), carSeatData: expect.any(Object), petSafetyData: expect.any(Object),
+  });
+  const originalId = (await storedTrip())._accountTripId;
   await page.getByRole("button", { name: "Back to input" }).click();
-  const next = parseRequest(page);
   await page.getByRole("button", { name: /Maui, Hawaii/ }).click();
-  expect((await next).postDataJSON().text).toBe(prompt);
+  await expect(results(page)).toBeVisible();
+  expect(await page.evaluate(() => history.state.tripId)).toBe(originalId);
+  expect(parsedPrompts).toEqual([prompt]);
+  expect(streams).toBe(1);
 });
 
 test("removing a vibe removes its suggested prompt text", async ({ page }) => {
