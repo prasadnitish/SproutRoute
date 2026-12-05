@@ -159,3 +159,31 @@ test("returns empty result when pets array is empty", async () => {
   assert.equal(result.airlineGuidance, null, "no airline guidance for empty pets");
   assert.equal(result.entryRequirements, null, "no entry requirements for empty pets");
 });
+
+// --- NIT-321: domestic trips and the local tip ---
+
+const DOMESTIC_FLY_OPTS = {
+  destination: "San Diego, San Diego County, California, United States",
+  travelMode: "fly",
+  countryCode: "US",
+  startDate: "2026-06-15",
+};
+
+test("local tip names the city, not the full geocoder string", async () => {
+  const result = await getPetTravelGuidance([DOG_20LB], DOMESTIC_FLY_OPTS);
+  const tip = result.localTips.find((t) => t.includes("dog-friendly"));
+  assert.equal(tip, 'Search "San Diego dog-friendly restaurants and parks" for pet-welcoming venues');
+});
+
+test("domestic trip lists no USDA-endorsed certificate", async () => {
+  const result = await getPetTravelGuidance([DOG_20LB], DOMESTIC_FLY_OPTS);
+  const docs = result.airlineGuidance[0].airlines.flatMap((a) => a.requiredDocuments);
+  assert.ok(docs.length > 0, "documents are still listed");
+  assert.ok(!docs.some((d) => /USDA/i.test(d)), `no USDA line on a US trip: ${docs.join(" | ")}`);
+});
+
+test("international trip keeps the USDA-endorsed certificate for a cargo-eligible carrier", async () => {
+  const result = await getPetTravelGuidance([DOG_20LB], FLY_OPTS);
+  const docs = result.airlineGuidance[0].airlines.flatMap((a) => a.requiredDocuments);
+  assert.ok(docs.some((d) => /USDA/i.test(d)), "USDA line shown for an international trip");
+});
