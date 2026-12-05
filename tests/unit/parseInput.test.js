@@ -444,3 +444,20 @@ it("keeps Seattle and Vancouver when the model labels the trip United States", a
   assert.deepEqual(result.stops.map(stop => [stop.name, stop.countryCode]), [["Seattle", "US"], ["Vancouver", "CA"]]);
   assert.deepEqual(result.transportPreferences, ["train"]);
 });
+
+it("drops a generated transfer label while preserving a named transit city", async () => {
+  const result = await parseInput("Visit Seattle, connect in Bellingham, then visit Vancouver by train, June 12–15, 2027.", {
+    callAI: async () => JSON.stringify({
+      destination: "Seattle to Bellingham to Vancouver to Train transfer (Seattle ↔ Vancouver)",
+      tripShape: "multi_stop", startDate: "2027-06-12", endDate: "2027-06-15",
+      stops: [
+        { name: "Seattle", countryCode: "US" },
+        { name: "Bellingham", countryCode: "US", role: "transit" },
+        { name: "Vancouver", countryCode: "CA" },
+        { name: "Train transfer (Seattle ↔ Vancouver)", role: "suggested" },
+      ],
+    }),
+  });
+  assert.deepEqual(result.stops.map(stop => stop.name), ["Seattle", "Bellingham", "Vancouver"]);
+  assert.equal(result.destination, "Seattle to Bellingham to Vancouver");
+});

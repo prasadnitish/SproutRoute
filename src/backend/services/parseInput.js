@@ -385,6 +385,7 @@ Food preference extraction rules:
 Route shape rules:
 - Default tripShape to "single_destination" for normal one-place trips.
 - If the user names 2+ stops/cities/regions to cover, set tripShape to "multi_stop" and preserve every named stop in user order.
+- Train rides, flights and transfers are connections between stops. Only add a stop for a real named place where the traveler intends to spend time.
 - For "cover Amsterdam, Greece, Berlin, Budapest", return four stops in exactly that order. If a named place is broad like "Greece", keep it as a stop and add a note such as "Broad region; confirm exact city".
 - If the user asks for a whole country trip such as "2 weeks in Japan", set tripShape to "country_tour", countryTour.country to "Japan", and suggest 3-5 realistic stops in stops.
 - Do not drop a user-named place just because it is broad or ambiguous; preserve it and explain the uncertainty in notes.
@@ -502,9 +503,14 @@ export async function parseInput(text, deps = {}) {
   endDate = normalizeEndDateForRequestedDays(text, startDate, endDate);
 
   const suggestedDestinations = normalizeSuggestedDestinations(parsed.suggestedDestinations);
-  let stops = normalizeStops(parsed.stops);
+  const parsedStops = normalizeStops(parsed.stops);
+  // The model sometimes emits a travel leg as a city, such as "Train transfer (Seattle ↔ Vancouver)".
+  const transferLabel = /^(?:(?:train|rail|flight|bus|ferry|car)\s+(?:transfer|travel|journey|leg|connection)\b|(?:transit|transfer|travel)\s+day\b)/i;
+  let stops = parsedStops.filter(stop => !transferLabel.test(stop.name));
   let countryTour = normalizeCountryTour(parsed.countryTour);
-  let destination = parsed.destination || null;
+  let destination = stops.length > 1 && stops.length !== parsedStops.length
+    ? stops.map(stop => stop.name).join(" to ")
+    : parsed.destination || null;
   const parsedTripShape = VALID_TRIP_SHAPES.has(parsed.tripShape) ? parsed.tripShape : null;
   let tripShape = parsedTripShape
     || (countryTour ? "country_tour" : stops.length > 1 ? "multi_stop" : "single_destination");
