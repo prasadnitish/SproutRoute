@@ -456,3 +456,30 @@ test("a city-only trip drops Uji and Kameoka excursions and names the city in th
   assert.equal(outside.length, 3);
   assert.ok(outside.every(warning => /outside Kyoto\b/.test(warning.message)), JSON.stringify(outside));
 });
+
+// NIT-316 (PQ-1): day notes are written before scheduling, so a San Diego Day 1 note named stops that ended up on
+// other days. A note sentence that names a known stop missing from that day is dropped.
+test("a day note never names a stop that is not on that day", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("cab", "Cabrillo National Monument", "2 hours"),
+      makeActivity("beach", "Coronado Beach", "2 hours"),
+      makeActivity("museum", "New Children's Museum", "2 hours"),
+      makeActivity("park", "Nate's Point Dog Park", "1 hour"),
+    ],
+    dailyItinerary: [
+      {
+        day: "Day 1",
+        activities: ["cab", "beach"],
+        notes: "Start early at Cabrillo for the tide pools. Nate's Point Dog Park is a good break for the dog. Pack sunscreen.",
+      },
+      { day: "Day 2", activities: ["museum", "park"], notes: "The New Children's Museum is best before lunch." },
+    ],
+  };
+  const candidates = [{ canonical_name: "Camp Bow Wow" }];
+  const [day1, day2] = scheduleItinerary(plan, {}, "2027-03-15", { cachedAttractions: candidates });
+  assert.equal(day1.notes, "Start early at Cabrillo for the tide pools. Pack sunscreen.");
+  assert.equal(day2.notes, "The New Children's Museum is best before lunch.");
+  const [boarding] = scheduleItinerary({ ...plan, dailyItinerary: [{ ...plan.dailyItinerary[0], notes: "Camp Bow Wow can board the dog." }] }, {}, "2027-03-15", { cachedAttractions: candidates });
+  assert.equal(boarding.notes, "");
+});

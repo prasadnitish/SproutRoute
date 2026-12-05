@@ -494,6 +494,22 @@ function buildScheduledActivity(activity, {
   };
 }
 
+// Day notes are written with the plan, before scheduling moves or drops stops. Keep only sentences that do not
+// name a known stop (a planned activity or a shortlisted place) that is missing from this day.
+function notesForScheduledDay(notes, scheduled, suggestedActivities = [], candidates = []) {
+  if (typeof notes !== "string" || !notes.trim()) return notes;
+  const key = value => String(value || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[’‘]/g, "'").trim();
+  const onDay = new Set(scheduled.filter(item => item.scheduledStart).map(item => key(item.name)));
+  const elsewhere = [
+    ...(suggestedActivities || []).map(activity => activity?.name || activity?.title),
+    ...(Array.isArray(candidates) ? candidates : []).map(place => place?.canonical_name || place?.name),
+  ].map(key).filter(name => name.length >= 5 && !onDay.has(name))
+    .map(name => new RegExp(`(?:^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "u"));
+  const sentences = notes.split(/(?<=[.!?])\s+/);
+  const kept = sentences.filter(sentence => !elsewhere.some(pattern => pattern.test(key(sentence))));
+  return kept.length === sentences.length ? notes : kept.join(" ").trim();
+}
+
 function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivityIds = null, options = {}) {
   const activityMap = {};
   const activityNameMap = {};
@@ -728,7 +744,7 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
     date: dateStr,
     scheduled,
     warnings,
-    notes: day.notes,
+    notes: notesForScheduledDay(day.notes, scheduled, suggestedActivities, options.cachedAttractions),
     routeMeta,
   };
 }
