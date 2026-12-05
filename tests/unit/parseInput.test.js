@@ -461,3 +461,43 @@ it("drops a generated transfer label while preserving a named transit city", asy
   assert.deepEqual(result.stops.map(stop => stop.name), ["Seattle", "Bellingham", "Vancouver"]);
   assert.equal(result.destination, "Seattle to Bellingham to Vancouver");
 });
+
+// NIT-301: the issue's own wording never says "USA", but a model label of "United States" with no stops
+// was enough to swap in the California starter route (San Francisco, Monterey, ...).
+describe("named cities are never replaced by a country starter route", () => {
+  const DEFAULT_US = ["San Francisco", "Monterey", "Los Angeles", "San Diego"];
+  const ai = (output) => async () => JSON.stringify({ startDate: "2027-06-12", endDate: "2027-06-15", ...output });
+  const usLabel = { destination: "United States", tripShape: "country_tour", countryTour: { country: "United States", countryCode: "US" }, stops: [] };
+
+  it("ignores a country the traveler never wrote", async () => {
+    const result = await parseInput("June 12-15 2027 by train: Seattle June 12-13 and Vancouver BC June 14-15", { callAI: ai(usLabel) });
+    assert.notEqual(result.tripShape, "country_tour");
+    assert.ok(!result.stops.some(stop => DEFAULT_US.includes(stop.name)), JSON.stringify(result.stops));
+  });
+
+  it("does not let a country-only label fill in starter cities when the country is only a city qualifier", async () => {
+    const text = "Two adults by train, June 12 to June 15, 2027 inclusive. Spend June 12 and 13 in Seattle, Washington, USA, then June 14 and 15 in Vancouver, British Columbia, Canada.";
+    const result = await parseInput(text, { callAI: ai(usLabel) });
+    assert.notEqual(result.tripShape, "country_tour");
+    assert.equal(result.countryTour, null);
+  });
+
+  it("does not treat a cross-border trip as a one-country tour", async () => {
+    const result = await parseInput("Train trip in USA and Canada June 12-15 2027, Seattle then Vancouver", { callAI: ai(usLabel) });
+    assert.ok(!result.stops.some(stop => DEFAULT_US.includes(stop.name)), JSON.stringify(result.stops));
+  });
+
+  it("keeps named stops the model marked as suggestions, in order, as a route", async () => {
+    const result = await parseInput("June 12-15 2027 by train: Seattle June 12-13 and Vancouver BC June 14-15", {
+      callAI: ai({ ...usLabel, destination: "Seattle to Vancouver", stops: [{ name: "Seattle", role: "suggested" }, { name: "Vancouver", role: "suggested" }] }),
+    });
+    assert.equal(result.tripShape, "multi_stop");
+    assert.deepEqual(result.stops.map(stop => [stop.name, stop.mustInclude]), [["Seattle", true], ["Vancouver", true]]);
+  });
+
+  it("still offers the starter route for a whole-country request", async () => {
+    const result = await parseInput("two weeks in the USA, kids 5 and 8", { callAI: ai({ ...usLabel, stops: [] }) });
+    assert.equal(result.tripShape, "country_tour");
+    assert.deepEqual(result.stops.map(stop => stop.name), DEFAULT_US);
+  });
+});

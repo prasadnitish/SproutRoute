@@ -126,15 +126,40 @@ function normalizeStops(value) {
     .slice(0, 8);
 }
 
+const REGION_KEYS = new Set(["europe", "eastern europe"]);
+const COUNTRY_ALIASES = { usa: "united states", "united states": "united states" };
+const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
+// English names of every ISO country, used to spot a second country in the text.
+const COUNTRY_NAMES = [...Array(26 * 26).keys()]
+  .map(index => String.fromCharCode(65 + Math.floor(index / 26), 65 + (index % 26)))
+  .map(code => { try { return REGION_NAMES.of(code); } catch { return null; } })
+  .filter(name => name && !/^[A-Z]{2}$/.test(name))
+  .map(name => name.toLowerCase())
+  // Also US states or everyday words: "Savannah, Georgia" or "New Jersey" is not a second country.
+  .filter(name => !["georgia", "jersey", "turkey", "chad", "jordan"].includes(name));
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const mentions = (input, phrase) => new RegExp(`(?:^|[^\\p{L}])${escapeRegExp(phrase.toLowerCase())}(?=$|[^\\p{L}])`, "u").test(input);
+
 function detectKnownCountryIntent(text, parsed) {
   const destination = String(parsed?.destination || "").trim().toLowerCase();
   const input = String(text || "").toLowerCase();
+  // A place the model read from the text (other than the country itself) means the traveler named stops.
+  const namedPlaces = [parsed?.destination, ...(Array.isArray(parsed?.stops) ? parsed.stops.map(stop => stop?.name ?? stop) : [])]
+    .map(place => String(place || "").split(",")[0].trim().toLowerCase())
+    .filter(place => place && !COUNTRY_TOUR_DEFAULTS[place]);
+  if (namedPlaces.some(place => mentions(input, place))) return null;
   const matched = Object.entries(COUNTRY_TOUR_DEFAULTS)
     .sort(([a], [b]) => b.length - a.length)
     .find(([key, config]) => {
-    const countryMentioned = new RegExp(`(?:^|\\b(?:in|to|across|around|through|visit)\\s+)${key}(?=\\s|$)`).test(input)
-      || (destination === key && !input.includes(","));
+    // The country has to be the trip's destination in the traveler's own words, not a city qualifier
+    // ("Seattle, Washington, USA") or a label the model added.
+    const countryMentioned = new RegExp(`(?:^|\\b(?:in|to|across|around|through|visit)\\s+(?:the\\s+)?)${key}(?=[\\s,.!?;:]|$)`).test(input)
+      || (destination === key && !input.includes(",") && mentions(input, key));
     if (!countryMentioned) return false;
+    if (!REGION_KEYS.has(key)) {
+      const country = COUNTRY_ALIASES[key] || config.country.toLowerCase();
+      if (COUNTRY_NAMES.some(name => name !== country && mentions(input, name))) return false;
+    }
     return !config.stops.some((stop) => input.match(new RegExp(`\\b${stop.toLowerCase()}\\b`)));
   });
   return matched?.[1] || null;
@@ -517,10 +542,13 @@ export async function parseInput(text, deps = {}) {
 
   // A country in a city qualifier must never replace named stops.
   const countryIntent = stops.length < 2 && detectKnownCountryIntent(text, parsed);
-  if (stops.length > 1 && (tripShape !== "country_tour" || stops.some(stop =>
-    stop.role === "must_visit" && text.toLowerCase().includes(stop.name.toLowerCase())))) {
+  const lowerText = text.toLowerCase();
+  const namedInText = stop => mentions(lowerText, stop.name.split(",")[0].trim());
+  if (stops.length > 1 && (tripShape !== "country_tour" || stops.some(namedInText))) {
     tripShape = "multi_stop";
     countryTour = null;
+    // Cities the traveler wrote are part of the plan, whatever role the model gave them.
+    stops = stops.map(stop => namedInText(stop) && stop.role === "suggested" ? { ...stop, role: "must_visit", mustInclude: true } : stop);
     if (!destination) destination = stops.map(stop => stop.name).join(" to ");
   }
   if (
@@ -537,6 +565,11 @@ export async function parseInput(text, deps = {}) {
       suggestedStopCount: countryIntent.stops.length,
     };
     stops = buildCountryTourStops(countryIntent);
+  } else if (tripShape === "country_tour" && stops.length === 0) {
+    // The model called it a country trip but read no stops, and the text does not ask for that country:
+    // leave the route for the traveler to fill in rather than let a starter route replace their cities.
+    tripShape = "multi_stop";
+    countryTour = null;
   }
 
   // The per-stop stays the model read ("Orlando for 4 days, Miami for 3") set a floor on the trip
