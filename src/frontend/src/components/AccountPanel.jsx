@@ -7,16 +7,23 @@ import {
   listAccountTrips,
   saveAccountTrip,
   undoAccountTripSave,
+  accountProviders,
 } from "../services/account.js";
 import {
   accountTripDraft,
   clearTripDraft,
   readTripDraft,
   stageTripDraft,
+  markAccountDeleted,
+  takeAccountDeleted,
+  saveLabels,
 } from "../utils/accountTrip.js";
 import AccountDeletion, {
   getAppleRevocationProof,
 } from "./AccountDeletion.jsx";
+
+// Read once per page load: the confirmation after deleting an account.
+const deletedOnLoad = takeAccountDeleted();
 
 const button =
   "min-h-11 min-w-11 rounded-xl border border-line-strong bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-ink hover:bg-tonal disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
@@ -25,7 +32,6 @@ const primaryButton =
 const input =
   "block w-full rounded-xl border border-line-strong bg-white p-2.5 text-ink focus:outline-2 focus:outline-botanical";
 const title = "text-lg font-display font-bold text-ink";
-const providers = ["google", "apple"];
 const providerName = (provider) =>
   provider[0].toUpperCase() + provider.slice(1);
 
@@ -53,7 +59,8 @@ export default function AccountPanel({
   const [pendingProfile, setPendingProfile] = useState(null);
   const [accountError, setAccountError] = useState(false);
   const [storedAuth, setStoredAuth] = useState(hasAuthStorage);
-  const [open, setOpen] = useState(initiallyOpen);
+  const deleted = deletedOnLoad;
+  const [open, setOpen] = useState(initiallyOpen || Boolean(deleted));
   const [client, setClient] = useState(null);
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState("");
@@ -61,6 +68,11 @@ export default function AccountPanel({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(() => {
+    if (deleted)
+      return "Your account is deleted. Its saved trips, family profiles and Social Save library are gone." +
+        (deleted.stillShared
+          ? ` ${deleted.stillShared} share ${deleted.stillShared === 1 ? "link" : "links"} made on this device could not be stopped. Open ${deleted.stillShared === 1 ? "it" : "each one"} on this device and choose Stop sharing.`
+          : "");
     if (window.location.pathname !== "/account") return "";
     const callback = new URLSearchParams(window.location.hash.slice(1));
     const query = new URLSearchParams(window.location.search);
@@ -73,12 +85,15 @@ export default function AccountPanel({
   });
   const [draft, setDraft] = useState(() => readTripDraft());
   const [lastSave, setLastSave] = useState(null);
+  const [savedIds, setSavedIds] = useState(() => new Set());
+  const markSaved = (id) => setSavedIds((ids) => new Set(ids).add(id));
   const [rows, setRows] = useState([]);
   const [more, setMore] = useState(false);
   const [merge, setMerge] = useState(false);
   const [generation, setGeneration] = useState(0);
   const dialog = useRef(null);
   const newId = useRef(null);
+  const providers = client ? accountProviders() : [];
   const user = session?.user;
   const accountId = user?.is_anonymous ? null : user?.id;
   const redirectTo =
@@ -185,6 +200,7 @@ export default function AccountPanel({
         if (!active || previousAccount.current !== accountId) return;
         const row = checked(result);
         history.replaceState({}, "", "/account");
+        markSaved(row.id);
         onOpenTrip(row);
         close();
       })
@@ -236,6 +252,7 @@ export default function AccountPanel({
     const saved = await saveAccountTrip(client, accountId, draft);
     if (previousAccount.current !== accountId) return;
     setLastSave(saved);
+    markSaved(draft.id);
     clearPending();
     setGeneration((x) => x + 1);
     setStatus("Trip saved to your account.");
@@ -244,6 +261,9 @@ export default function AccountPanel({
     await undoAccountTripSave(client, accountId, lastSave);
     if (previousAccount.current !== accountId) return;
     const next = lastSave.draft;
+    // Undoing an update leaves the earlier version in the account; only an undone first save unmarks it.
+    if (!lastSave.previous)
+      setSavedIds((ids) => { const rest = new Set(ids); rest.delete(next.id); return rest; });
     setLastSave(null);
     setDraft(next);
     setGeneration(value => value + 1);
@@ -271,6 +291,7 @@ export default function AccountPanel({
     if (!row?.snapshot?.tripData)
       throw new Error("This saved itinerary is unavailable.");
     if (onOpenTrip) {
+      markSaved(row.id);
       onOpenTrip(row);
       close();
     } else window.location.assign("/account?trip=" + encodeURIComponent(id));
@@ -278,8 +299,15 @@ export default function AccountPanel({
 
   return (
     <>
-      <button type="button" className={tripData ? primaryButton : button} onClick={show}>
-        {tripData ? "Save trip" : "My account"}
+      <button
+        type="button"
+        className={tripData ? primaryButton : button}
+        onClick={show}
+        // Start loading the sign-in client before the click, so the dialog opens ready.
+        onPointerEnter={() => getAccountClient().catch(() => {})}
+        onFocus={() => getAccountClient().catch(() => {})}
+      >
+        {tripData ? saveLabels(savedIds, tripId || newId.current).header : "My account"}
       </button>
       {open && (
         <dialog
@@ -318,7 +346,7 @@ export default function AccountPanel({
                   disabled={busy}
                   onClick={() => run(save)}
                 >
-                  Save to this account
+                  {saveLabels(savedIds, draft.id).action}
                 </button>
               ) : (
                 <p className="text-sm">
@@ -562,7 +590,8 @@ export default function AccountPanel({
               <AccountDeletion
                 client={client}
                 user={user}
-                onDeleted={() => {
+                onDeleted={(stillShared) => {
+                  markAccountDeleted(stillShared);
                   clearPending();
                   setSession(null);
                   setRows([]);

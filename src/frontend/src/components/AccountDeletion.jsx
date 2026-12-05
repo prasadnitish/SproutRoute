@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { accountRequest, checked } from "../services/account.js";
+import { revokeTripShare } from "../services/api.js";
+import { stopDeviceShares } from "../utils/tripShare.js";
 
 const button =
   "rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-60";
@@ -84,12 +86,13 @@ export default function AccountDeletion({ client, user, onDeleted }) {
       method: "DELETE",
       body: JSON.stringify(proof),
     });
+    const stillShared = await stopDeviceShares(revokeTripShare);
     dialog.current?.close();
     // Auth may already have removed the session remotely. Clear this client either way.
     try {
       await client.auth.signOut({ scope: "local" });
     } finally {
-      onDeleted();
+      onDeleted(stillShared);
     }
   }
 
@@ -110,7 +113,8 @@ export default function AccountDeletion({ client, user, onDeleted }) {
         </h3>
         <p>
           This removes your saved trips, family profiles, and Social Save
-          library. You cannot undo this.
+          library, and stops the share links made on this device. You cannot
+          undo this.
         </p>
         <form method="dialog">
           <button autoFocus className={button} disabled={busy}>

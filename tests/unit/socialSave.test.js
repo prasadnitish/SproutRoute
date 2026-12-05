@@ -95,3 +95,17 @@ test("accepts fenced object JSON from the fallback provider", async () => {
   }));
   assert.equal(result[0].name, "Lisbon Zoo");
 });
+
+test("a destination given only as a social handle is left for the traveler to fill in", async () => {
+  const text = "Dinosaurs at @sdnhm in @balboapark. Tacos at Lolita's in San Diego.";
+  const [museum, tacos] = await extractCandidates(text, async () => ({
+    responseText: JSON.stringify({
+      candidates: [
+        { name: "@sdnhm", evidence: "Dinosaurs at @sdnhm in @balboapark.", destination: "@balboapark" },
+        { name: "Lolita's", evidence: "Tacos at Lolita's in San Diego.", destination: "San Diego" },
+      ],
+    }),
+  }));
+  assert.equal(museum.destination, "");
+  assert.equal(tacos.destination, "San Diego");
+});

@@ -277,7 +277,7 @@ export function createCostControl({
 
   const humanCheckRequired = {
     code: "HUMAN_CHECK_REQUIRED",
-    message: "Please complete the quick check that you're not a bot, then try again.",
+    message: "We couldn't confirm you're a person. Try again and tick the box at the bottom of the screen if it appears. If it keeps failing, open SproutRoute in Safari or Chrome.",
     category: "human_check",
     retryable: true,
   };

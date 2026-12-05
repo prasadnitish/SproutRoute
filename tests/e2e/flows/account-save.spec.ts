@@ -127,17 +127,18 @@ test("a handoff survives sign-in and saves only after the parent confirms the de
   await page.getByRole("button", { name: "Save to this account" }).click();
   await page.getByRole("button", { name: "Seattle", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
+  // A trip opened from the account reads as saved, and saving again updates it.
   await expect(
-    page.getByRole("button", { name: "Save trip", exact: true }),
+    page.getByRole("button", { name: "Saved", exact: true }),
   ).toBeVisible();
   const original = structuredClone(saved);
-  await page.getByRole("button", { name: "Save trip", exact: true }).click();
-  await page.getByRole("button", { name: "Save to this account" }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await page.getByRole("button", { name: "Update saved trip" }).click();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByText("Save undone.")).toBeVisible();
   expect(saved).toEqual(original);
 
-  await page.getByRole("button", { name: "Save to this account" }).click();
+  await page.getByRole("button", { name: "Update saved trip" }).click();
   await expect(page.getByText("Trip saved to your account.")).toBeVisible();
   const subsequent = { ...saved, destination: "Updated elsewhere", updated_at: "2030-01-01T00:00:00Z" };
   saved = subsequent;

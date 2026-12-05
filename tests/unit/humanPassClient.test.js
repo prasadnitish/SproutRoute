@@ -123,3 +123,25 @@ test("optional verification runs once alongside planning, and a required retry j
   assert.equal(attempts, 1);
   assert.equal(server.calls.filter(call => call.url.endsWith("/verify")).length, 1);
 });
+
+test("the widget lets Turnstile retry twice, then fails, and says when a click is needed", async () => {
+  const { turnstileOptions } = await import("../../src/frontend/src/services/humanPass.js");
+  const events = [];
+  const options = turnstileOptions("site-key", {
+    resolve: (token) => events.push(["token", token]),
+    reject: (err) => events.push(["fail", err.message]),
+    prompt: (visible) => events.push(["prompt", visible]),
+  });
+  assert.equal(options.sitekey, "site-key");
+  assert.equal(options.appearance, "interaction-only");
+  options["before-interactive-callback"]();
+  options["after-interactive-callback"]();
+  assert.equal(options["error-callback"]("600010"), false);
+  assert.equal(options["error-callback"]("600010"), false);
+  assert.equal(options["error-callback"]("600010"), true);
+  options.callback("tok");
+  assert.deepEqual(events, [["prompt", true], ["prompt", false], ["fail", "turnstile-error"], ["token", "tok"]]);
+  const unsupported = [];
+  turnstileOptions("k", { resolve() {}, reject: (e) => unsupported.push(e.message), prompt() {} })["unsupported-callback"]();
+  assert.deepEqual(unsupported, ["turnstile-unsupported"]);
+});

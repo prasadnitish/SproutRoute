@@ -91,3 +91,12 @@ test("shared capabilities contract matches the advertised feature flags and safe
     "FeatureFlags must include the internationalSupport flag advertised by /api/v1/meta/capabilities",
   );
 });
+
+test("shared contracts describe the sign-in config and its web OAuth providers", async () => {
+  const socialSource = await readSharedTypeFile("socialSave.ts");
+  const indexSource = await readSharedTypeFile("index.ts");
+  assert.match(socialSource, /export interface AccountSignInConfig\b/);
+  assert.match(socialSource, /providers: WebOAuthProvider\[\]/);
+  assert.match(socialSource, /export type WebOAuthProvider = "google" \| "apple"/);
+  assert.match(indexSource, /AccountSignInConfig/);
+});

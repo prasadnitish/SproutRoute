@@ -305,3 +305,14 @@ test("billing routes stay hidden when billing is off, and full mode marks plans 
   assert.equal(body.purchasable, true);
   assert.equal(body.premiumLimit, 30);
 });
+test("sign-in config lists only the web OAuth providers the owner has turned on", async (t) => {
+  const saved = { ...process.env };
+  t.after(() => { process.env = saved; });
+  process.env.SUPABASE_URL = "https://example.supabase.co";
+  process.env.SUPABASE_ANON_KEY = "sb_publishable_test";
+  const url = await start(t);
+  delete process.env.AUTH_WEB_PROVIDERS;
+  assert.deepEqual((await (await fetch(url + "/config")).json()).providers, []);
+  process.env.AUTH_WEB_PROVIDERS = " Google, github ,apple";
+  assert.deepEqual((await (await fetch(url + "/config")).json()).providers, ["google", "apple"]);
+});

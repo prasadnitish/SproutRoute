@@ -103,6 +103,29 @@ function loadTurnstile() {
   return scriptPromise;
 }
 
+// Render options for the widget. Turnstile retries a failed challenge by itself; give it two
+// tries before failing, and tell the visitor when a click is needed (the box sits at the bottom of the
+// screen, away from the planner's progress).
+export function turnstileOptions(siteKey, { resolve, reject, prompt }) {
+  let errors = 0;
+  return {
+    sitekey: siteKey,
+    action: "plan",
+    appearance: "interaction-only",
+    callback: (token) => resolve(token),
+    "before-interactive-callback": () => prompt(true),
+    "after-interactive-callback": () => prompt(false),
+    "error-callback": () => {
+      errors += 1;
+      if (errors <= 2) return false;
+      reject(new Error("turnstile-error"));
+      return true;
+    },
+    "expired-callback": () => reject(new Error("turnstile-expired")),
+    "unsupported-callback": () => reject(new Error("turnstile-unsupported")),
+  };
+}
+
 async function solveInPage(siteKey) {
   await loadTurnstile();
   return new Promise((resolve, reject) => {
@@ -111,6 +134,15 @@ async function solveInPage(siteKey) {
     host.setAttribute("role", "region");
     host.setAttribute("aria-label", "Security check");
     Object.assign(host.style, { position: "fixed", left: "50%", bottom: "24px", transform: "translateX(-50%)", zIndex: "60" });
+    const label = document.createElement("p");
+    label.setAttribute("role", "status");
+    label.textContent = "Tick the box to keep planning your trip.";
+    Object.assign(label.style, {
+      display: "none", margin: "0 0 8px", padding: "8px 12px", borderRadius: "12px", textAlign: "center",
+      fontSize: "14px", color: "var(--sr-ink)", background: "var(--sr-surface)", border: "1px solid var(--sr-border)",
+    });
+    const widget = document.createElement("div");
+    host.append(label, widget);
     document.body.append(host);
 
     let widgetId;
@@ -124,14 +156,11 @@ async function solveInPage(siteKey) {
       settle(value);
     };
     const timer = setTimeout(() => finish(reject, new Error("turnstile-timeout")), SOLVE_TIMEOUT_MS);
-    widgetId = window.turnstile.render(host, {
-      sitekey: siteKey,
-      action: "plan",
-      appearance: "interaction-only",
-      callback: (token) => finish(resolve, token),
-      "error-callback": () => finish(reject, new Error("turnstile-error")),
-      "expired-callback": () => finish(reject, new Error("turnstile-expired")),
-    });
+    widgetId = window.turnstile.render(widget, turnstileOptions(siteKey, {
+      resolve: (token) => finish(resolve, token),
+      reject: (err) => finish(reject, err),
+      prompt: (visible) => { label.style.display = visible ? "block" : "none"; },
+    }));
   });
 }
 
