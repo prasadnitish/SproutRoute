@@ -294,7 +294,14 @@ export default function AccountPanel({
 
   return (
     <>
-      <button type="button" className={tripData ? primaryButton : button} onClick={show}>
+      <button
+        type="button"
+        className={tripData ? primaryButton : button}
+        onClick={show}
+        // Start loading the sign-in client before the click, so the dialog opens ready.
+        onPointerEnter={() => getAccountClient().catch(() => {})}
+        onFocus={() => getAccountClient().catch(() => {})}
+      >
         {tripData ? saveLabels(savedIds, tripId || newId.current).header : "My account"}
       </button>
       {open && (
