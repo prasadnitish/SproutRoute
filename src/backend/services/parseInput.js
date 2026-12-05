@@ -393,10 +393,11 @@ Date interpretation rules:
 - If "spring break" → April 12-19 of the current year.
 - If "next weekend" → the upcoming Saturday-Sunday (2 days).
 - If "this summer" → July 1-8 of the current year.
-- If "day trip" or "roadtrip" or "2-3 hour" → startDate = next Saturday, endDate = same day or next day (1-2 day trip).
+- For a day trip, use the same startDate and endDate. Honor the requested date, or use next Saturday if none is given.
+- For a road trip or a 2-3 hour outing without dates, default to next Saturday. Use 1-2 days for a road trip of unspecified duration.
 - If no dates at all, default to 2 weeks from today for 5 days.
-- CRITICAL: endDate must ALWAYS be after startDate. Never return an endDate before startDate.
-- Match trip duration to the user's intent: day trips = 1-2 days, weekends = 2-3 days, vacations = 5-14 days.
+- Dates are inclusive. Never return an endDate before startDate.
+- Match trip duration to the user's intent: day trips = 1 day, weekends = 2-3 days, vacations = 5-14 days.
 
 Vibe interpretation rules:
 - "mountain", "hiking", "trail", "nature" → vibe: "adventure"
@@ -485,7 +486,7 @@ export async function parseInput(text, deps = {}) {
   const endMs = new Date(endDate).getTime();
 
   // Fix: endDate before startDate
-  if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs <= startMs) {
+  if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs < startMs) {
     endDate = new Date(startMs + 7 * 86400000).toISOString().split("T")[0];
   }
 

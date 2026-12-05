@@ -489,6 +489,38 @@ function parseSSEEventTypes(written) {
   return types;
 }
 
+test("the stream loads personalized places while weather is pending and generates with both", async () => {
+  let releaseWeather;
+  const weather = new Promise(resolve => { releaseWeather = resolve; });
+  const places = [{ canonical_name: "Washington Park", category: "parks" }];
+  let requestedPlaces;
+  let generationInput;
+  const app = createCustomApp({
+    getWeatherForecastFn: () => weather,
+    attractionMemoryService: {
+      getPlanningCandidates: async (query) => { requestedPlaces = query; return places; },
+    },
+    generateTripPlanChunkedFn: async (trip, forecast) => { generationInput = { trip, forecast }; },
+  });
+  const pending = invokeSSERoute(app, {
+    destination: "Portland, Oregon", ...futureRange(30, 0), activities: ["parks"],
+    children: [], mustHaves: ["gardens"],
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const loadStarted = Boolean(requestedPlaces);
+  const generatedEarly = Boolean(generationInput);
+  const forecast = await mockWeather();
+  releaseWeather(forecast);
+  const state = await pending;
+
+  assert.equal(loadStarted, true, "place retrieval should overlap weather");
+  assert.equal(generatedEarly, false);
+  assert.deepEqual(requestedPlaces.mustHaves, ["gardens"]);
+  assert.deepEqual(generationInput.trip.cachedAttractions, places);
+  assert.deepEqual(generationInput.forecast, forecast);
+  assert.deepEqual(parseSSEEventTypes(state.written), ["destination", "weather", "done"]);
+});
+
 test("POST /api/v1/trip/stream stops emitting when the client disconnects", async () => {
   let reqRef;
   let resRef;

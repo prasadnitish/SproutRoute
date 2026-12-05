@@ -1980,31 +1980,28 @@ export function createApp(deps = {}) {
         throwIfClientClosed();
       }
 
-      // Phase 2: Weather (~1-3s)
-      t0 = Date.now();
-      const weather = await getWeatherForecastFn(
-        coords.lat, coords.lon, resolvedCountry, startDate, endDate,
-      );
-      throwIfClientClosed();
-      timing.weather = Date.now() - t0;
-      if (!send("weather", { weather })) {
-        throwIfClientClosed();
-      }
-
-      // Phase 3: AI itinerary only on the hot path (~10-20s)
+      // Weather can stream as soon as it resolves while the personalized shortlist loads.
       const foodPreferences = sanitizeFoodPreferences(req.body?.foodPreferences);
-      const planningContext = await resolvePlanningContext(req, sanitizedData, foodPreferences);
-      const cachedAttractions = await loadCachedAttractionsForTrip(attractionMemoryService, {
-        destination,
-        startDate,
-        endDate,
-        coords,
-        countryCode: resolvedCountry,
-        children,
-        activities: safeActivities,
-        pets,
-        planningContext,
-      });
+      const loadForecast = async () => {
+        const started = Date.now();
+        const forecast = await getWeatherForecastFn(coords.lat, coords.lon, resolvedCountry, startDate, endDate);
+        throwIfClientClosed();
+        timing.weather = Date.now() - started;
+        send("weather", { weather: forecast });
+        return forecast;
+      };
+      const loadPlanningInputs = async () => {
+        const planningContext = await resolvePlanningContext(req, sanitizedData, foodPreferences);
+        throwIfClientClosed();
+        const cachedAttractions = await loadCachedAttractionsForTrip(attractionMemoryService, {
+          destination, startDate, endDate, coords, countryCode: resolvedCountry,
+          children, activities: safeActivities, pets, planningContext,
+        });
+        return { planningContext, cachedAttractions };
+      };
+      const [weather, { planningContext, cachedAttractions }] = await Promise.all([
+        loadForecast(), loadPlanningInputs(),
+      ]);
       throwIfClientClosed();
       log.info("stream:attractions", { reqId, cachedAttractionCount: cachedAttractions.length });
       const tripPayload = {

@@ -344,6 +344,25 @@ describe("parseInput", () => {
     assert.equal(result.countryTour, null);
   });
 
+  it("preserves a day trip on its single requested calendar date", async () => {
+    const result = await parseInput("Day trip to Portland, Oregon, USA on June 12, 2027. Two adults driving from Salem, interested in gardens.", {
+      callAI: async () => JSON.stringify({
+        destination: "Portland, Oregon", startDate: "2027-06-12", endDate: "2027-06-12",
+      }),
+    });
+    assert.equal(result.startDate, "2027-06-12");
+    assert.equal(result.endDate, result.startDate);
+  });
+
+  it("still corrects a reversed date range", async () => {
+    const result = await parseInput("Visit Portland in June", {
+      callAI: async () => JSON.stringify({
+        destination: "Portland, Oregon", startDate: "2027-06-12", endDate: "2027-06-11",
+      }),
+    });
+    assert.equal(result.endDate, "2027-06-19");
+  });
+
   it("normalizes explicit day-count prompts to inclusive trip dates", async () => {
     const result = await parseInput("Five days in San Diego with a toddler and a dog", {
       clientDate: "2026-05-05",

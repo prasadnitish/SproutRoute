@@ -67,6 +67,8 @@ function compactPrefetchedAttractionsByStopId(raw) {
   );
 }
 
+const REPEAT_TRIP_WINDOW_MS = 10 * 60_000;
+
 export function useTrip(owner) {
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
@@ -169,6 +171,26 @@ export function useTrip(owner) {
   }, []);
 
   const submitTrip = useCallback(async (text, geolocation, savedProfile = null) => {
+    const clientDate = new Date().toLocaleDateString("en-CA");
+    const lat = geolocation?.lat ?? null;
+    const lon = geolocation?.lon ?? null;
+    const ownerAtSubmit = ownerRef.current;
+    const repeatKey = JSON.stringify([text, lat, lon, savedProfile, clientDate]);
+    const cached = generatedCache.current;
+    // Reopen this tab's current result. Local edits, prompted choices and
+    // unfinished background requests must never silently become a new plan.
+    if (ownerAtSubmit !== undefined && cached?.owner === ownerAtSubmit &&
+        cached.repeatKey === repeatKey && Date.now() < cached.expiresAt &&
+        cached.id === tripData?._accountTripId && tripData._complete && !tripData._generatedItinerary &&
+        tripData.scheduledItinerary?.length && tripData.weather && !error &&
+        progress.packing === "done" && packingList && !packingError &&
+        progress.safety === "done" && safetyData &&
+        (!shouldFetchCarSeat(tripData.parsed) || carSeatData) &&
+        (!tripData.parsed.pets?.length || petSafetyData)) {
+      setScreenWithHistory("results", cached.id);
+      return;
+    }
+    generatedCache.current = null;
     // Abort any in-flight background fetches from a previous submission
     if (abortRef.current) abortRef.current.abort();
     abortRef.current = new AbortController();
@@ -197,10 +219,11 @@ export function useTrip(owner) {
       markStep("resolve", "active");
       const parsed = await parseInput({
         text,
-        detectedLat: geolocation?.lat ?? null,
-        detectedLon: geolocation?.lon ?? null,
-        clientDate: new Date().toLocaleDateString("en-CA"), // YYYY-MM-DD in user's timezone
+        detectedLat: lat,
+        detectedLon: lon,
+        clientDate,
       }, { signal: abortRef.current.signal });
+      if (journeySignal.aborted) return;
       const parsedWithContext = {
         ...parsed,
         originLat: geolocation?.lat ?? null,
@@ -220,17 +243,17 @@ export function useTrip(owner) {
         return;
       }
 
-      await continueAfterAges(parsedWithContext);
+      await continueAfterAges(parsedWithContext, ownerAtSubmit === ownerRef.current ? repeatKey : undefined);
     } catch (err) {
       if (err.name === "AbortError") return;
       analytics.tripError(err.name || "trip_generation_failed");
       setError(err.message || "Something went wrong");
     }
-  }, [setScreenWithHistory, startRouteAttractionPrefetch]);
+  }, [setScreenWithHistory, startRouteAttractionPrefetch, tripData, error, progress, packingList, packingError, safetyData, carSeatData, petSafetyData]);
 
   // Everything after the parse that can pause for the traveler: choosing a
   // destination, reviewing a route, then planning.
-  async function continueAfterAges(parsed) {
+  async function continueAfterAges(parsed, repeatKey) {
     if (!parsed.destination) {
       if (parsed.suggestedDestinations?.length > 0) return; // Show destination picker
       setError("We couldn't determine a destination from your input. Try being more specific, like 'beach trip to San Diego' or 'weekend in Boca Raton'.");
@@ -243,7 +266,7 @@ export function useTrip(owner) {
       return;
     }
 
-    await generateTrip(parsed);
+    await generateTrip(parsed, repeatKey);
   }
 
   // `ages` are the ages the traveler chose. null means they skipped the question:
@@ -297,7 +320,7 @@ export function useTrip(owner) {
     }
   }, [parsedInput, routePrefetch.attractionsByStopId]);
 
-  async function generateTrip(parsed) {
+  async function generateTrip(parsed, repeatKey) {
     setError(null);
     markStep("weather", "active");
 
@@ -482,7 +505,11 @@ export function useTrip(owner) {
           };
           setTripData(fullData);
           finishedEntry.current = { id: tripId, owner: generationOwner };
-          generatedCache.current = { id: tripId, owner: generationOwner };
+          generatedCache.current = {
+            id: tripId, owner: generationOwner,
+            repeatKey: result._totalChunks && result._receivedChunks === result._totalChunks ? repeatKey : undefined,
+            expiresAt: Date.now() + REPEAT_TRIP_WINDOW_MS,
+          };
           const key = plannerKey(STORAGE_KEYS.trip, generationOwner);
           if (key) saveJSON(key, { ...fullData, packingList: result.packingList || null });
           if (result.packingList) {
@@ -658,6 +685,7 @@ export function useTrip(owner) {
   };
 
   const goBack = useCallback(({ endSession = false } = {}) => {
+    if (endSession) generatedCache.current = null;
     if (endSession || !finishedEntry.current) abortRef.current?.abort();
     setScreenWithHistory("input");
     if (!finishedEntry.current) {
