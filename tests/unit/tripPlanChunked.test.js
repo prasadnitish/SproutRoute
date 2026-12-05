@@ -216,3 +216,31 @@ test("the first batch of a long trip is told the full length, so its overview co
   assert.match(calls[0]._continuationContext, /days 1-3 of a 5-day trip/);
   assert.match(calls[0]._continuationContext, /overview.*whole 5-day trip/i);
 });
+
+// NIT-10: later batches were told which places were used but nothing enforced it, so long trips repeated stops.
+test("a later batch does not repeat a stop from an earlier batch", async () => {
+  const pool = ["Space Needle", "Pike Place Market", "Chihuly Garden", "Museum of Flight", "Kerry Park", "Discovery Park", "Volunteer Park"]
+    .map(name => ({ canonical_name: name, category: "sightseeing" }));
+  const batches = [
+    [["Space Needle", "Pike Place Market"], ["Chihuly Garden"], ["Kerry Park"]],
+    // The model repeats two earlier stops, and one day holds only a repeat.
+    [["Pike Place Market", "Museum of Flight"], ["Space Needle"], ["Discovery Park"]],
+  ];
+  let call = 0;
+  const generateTripPlanFn = async () => {
+    const days = batches[call++];
+    const names = [...new Set(days.flat())];
+    return {
+      suggestedActivities: names.map((name, index) => ({ id: `a${index}`, name, category: "sightseeing", duration: "2 hours" })),
+      dailyItinerary: days.map((day, index) => ({ day: `Day ${index + 1}`, activities: day.map(name => `a${names.indexOf(name)}`) })),
+    };
+  };
+  const plan = await generateTripPlanChunked(
+    { destination: "Seattle", startDate: "2027-06-01", endDate: "2027-06-06", cachedAttractions: pool, children: [], activities: [] },
+    { forecast: [] }, () => {}, { generateTripPlanFn },
+  );
+  const byId = new Map(plan.suggestedActivities.map(activity => [activity.id, activity.name]));
+  const placed = plan.dailyItinerary.flatMap(day => day.activities.map(id => byId.get(id)));
+  assert.equal(new Set(placed).size, placed.length, `repeated stops: ${placed.join(", ")}`);
+  assert.ok(plan.dailyItinerary.every(day => day.activities.length > 0));
+});
