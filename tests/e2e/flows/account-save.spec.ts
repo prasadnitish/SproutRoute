@@ -145,4 +145,10 @@ test("a handoff survives sign-in and saves only after the parent confirms the de
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByText(/trip has changed since you saved it/i)).toBeVisible();
   expect(saved).toBe(subsequent);
+
+  // The signed-in home lists the account's saved trips and opens one.
+  await page.goto("/");
+  const shelf = page.getByRole("region", { name: "Saved trips" });
+  await shelf.getByRole("link", { name: "Updated elsewhere" }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 });
