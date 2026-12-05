@@ -15,7 +15,7 @@ export default function AnalyticsConsent() {
     <section
       role="region"
       aria-label="Analytics choice"
-      className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-lg rounded-2xl bg-[var(--sr-surface)] p-4 border border-[var(--sr-border)]"
+      className="mx-auto my-4 max-w-lg rounded-2xl bg-[var(--sr-surface)] p-4 border border-[var(--sr-border)]"
     >
       <p className="text-sm text-[var(--sr-ink)]">
         Allow anonymous usage analytics (page views and clicks, no session recording) to help improve SproutRoute? See the{" "}

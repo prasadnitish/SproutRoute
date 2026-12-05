@@ -38,6 +38,9 @@ test("renaming a stop discards only that city's location and ideas", async ({ pa
   await name.pressSequentially("ondon");
   await expect(name).toHaveValue("London");
   await expect(page.getByText("1/2 ideas ready")).toBeVisible();
+  // The release build offers optional analytics. Continue must work while
+  // the choice is unanswered, even at the desktop breakpoint.
+  await expect(page.getByRole("region", { name: "Analytics choice" })).toBeVisible();
   const data = await submitRoute(page);
   expect(data.stops[0]).toMatchObject({ name: "London", lat: null, lon: null, countryCode: null, notes: [] });
   expect(data.stops[0].id).not.toBe("ams");

@@ -10,7 +10,7 @@ test.describe("SafetyTile", () => {
 
   test("renders advisory level", async ({ page }) => {
     // MOCK_SAFETY.advisoryLevel = "low" — rendered in Badge component
-    await expect(page.getByText(/low/i, { exact: false })).toBeVisible();
+    await expect(page.getByText(/^low$/i)).toBeVisible();
   });
 
   test("renders emergency number", async ({ page }) => {
