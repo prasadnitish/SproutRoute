@@ -5,6 +5,7 @@ import { STORAGE_KEYS, saveJSON } from "../utils/storage.js";
 import { addRecentTrip } from "../utils/recentTrips.js";
 import { analytics } from "../utils/analytics.js";
 import { needsAgeConfirmation, withConfirmedAges, withSkippedAges, shouldFetchCarSeat } from "../utils/childAges.js";
+import { hasCompleteRoute } from "../utils/routeCompleteness.js";
 import {
   parseInput,
   prefetchRouteAttractions,
@@ -65,15 +66,6 @@ function compactPrefetchedAttractionsByStopId(raw) {
       ])
       .filter(([, attractions]) => attractions.length > 0),
   );
-}
-
-function hasCompleteRoute(result) {
-  const stops = result?.routePlan?.stops;
-  const days = result?.scheduledItinerary;
-  return stops?.length > 1 && days?.length === result.routePlan.totalDays &&
-    days.every((day, index) => day.routeDay === index + 1 &&
-      day.scheduled?.some(activity => !activity.isMeal && activity.status !== "closed")) &&
-    stops.every(stop => result.stopWeather?.[stop.id] && result.stopItineraries?.[stop.id]);
 }
 
 const REPEAT_TRIP_WINDOW_MS = 10 * 60_000;
