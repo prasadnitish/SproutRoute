@@ -12,7 +12,7 @@ test("a handoff survives sign-in and saves only after the parent confirms the de
       startDate: "2027-05-01",
       endDate: "2027-05-01",
     },
-    parsed: { destination: "Seattle" },
+    parsed: { destination: "Seattle", adults: 2, childrenAges: [4] },
     scheduledItinerary: [
       {
         day: "Day 1",
@@ -59,6 +59,14 @@ test("a handoff survives sign-in and saves only after the parent confirms the de
       json: { url: "http://localhost:4173", key: "public-test-key" },
     }),
   );
+  let savedProfile: any;
+  await page.route("**/api/v1/profile/me", (route) => {
+    if (route.request().method() === "PUT") {
+      savedProfile = route.request().postDataJSON();
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ json: { profile: { food: { cuisinesLiked: ["thai"] } }, summary: "Foodies" } });
+  });
   await page.route("**/auth/v1/otp**", (route) => route.fulfill({ json: {} }));
   await page.route("**/auth/v1/verify**", (route) =>
     route.fulfill({
@@ -145,4 +153,18 @@ test("a handoff survives sign-in and saves only after the parent confirms the de
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByText(/trip has changed since you saved it/i)).toBeVisible();
   expect(saved).toBe(subsequent);
+
+  // The signed-in home lists the account's saved trips and opens one.
+  await page.goto("/");
+  const shelf = page.getByRole("region", { name: "Saved trips" });
+  await shelf.getByRole("link", { name: "Updated elsewhere" }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
+
+  // The family typed into the trip can be saved to the account profile without losing the rest of it.
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
+  await page.getByRole("button", { name: "Save this trip's family" }).click();
+  await expect(page.getByText("This trip's family is saved to your account profile.")).toBeVisible();
+  expect(savedProfile.summary).toBe("Foodies");
+  expect(savedProfile.profile.food).toEqual({ cuisinesLiked: ["thai"] });
+  expect(savedProfile.profile.family.kidsDetails).toBe("Child aged 4");
 });

@@ -109,3 +109,18 @@ test("a destination given only as a social handle is left for the traveler to fi
   assert.equal(museum.destination, "");
   assert.equal(tacos.destination, "San Diego");
 });
+
+test("a place named only by a social handle is flagged so review asks for its real name", async () => {
+  const text = "Dinosaurs at @sdnhm in Balboa Park. Tacos at Lolita's in San Diego.";
+  const [museum, tacos] = await extractCandidates(text, async () => ({
+    responseText: JSON.stringify({
+      candidates: [
+        { name: "@sdnhm", evidence: "Dinosaurs at @sdnhm in Balboa Park.", destination: "" },
+        { name: "Lolita's", evidence: "Tacos at Lolita's in San Diego.", destination: "San Diego" },
+      ],
+    }),
+  }));
+  assert.equal(museum.name, "@sdnhm");
+  assert.equal(museum.needsName, true);
+  assert.equal(tacos.needsName, false);
+});

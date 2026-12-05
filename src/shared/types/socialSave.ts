@@ -5,6 +5,8 @@ export interface SocialImport {
 
 export interface SocialCandidate {
   name: string;
+  /** True when the name is only a social handle (such as "@sdnhm"); review asks for the place's real name. */
+  needsName?: boolean;
   destination: string;
   category: "eat" | "cafe" | "drink" | "attraction" | "stay" | "shop" | "activity" | "viewpoint" | "other";
   channel?: string;

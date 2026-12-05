@@ -6,6 +6,7 @@ import { loadRecentTrips } from "../utils/recentTrips.js";
 import { Icon } from "../components/Icon.jsx";
 import SproutLogo from "../components/SproutLogo.jsx";
 import LocationButton from "../components/LocationButton.jsx";
+import SavedTripsShelf from "../components/SavedTripsShelf.jsx";
 
 const VIBES = [
   { key: "beach", label: "Beach trip", icon: "beach" },
@@ -310,6 +311,8 @@ export default function InputScreen({ onSubmit, savedProfile, geo, owner }) {
           })}
         </div>
       </section>
+
+      {typeof owner === "string" && owner && <SavedTripsShelf accountId={owner} />}
 
       {/* Recent trips — only when they exist (F10) */}
       {recentTrips.length > 0 && (

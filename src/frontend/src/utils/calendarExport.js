@@ -63,9 +63,11 @@ export function buildIcs({ days, destination = "", now = new Date() }) {
   for (const { day, dayIndex, item, itemIndex, start, end } of eventsOf(days)) {
     const description = item.description || item.note || "";
     // Venue details load only when a stop is opened, so most stops have no enriched address. Naming the
-    // venue with its destination still lets calendar apps find the place.
+    // venue with its city still lets calendar apps find the place. On a route trip the destination is the
+    // whole route ("Seattle to Vancouver"), so use the city of the route stop the day belongs to.
     const name = item.name || item.title;
-    const location = item.enriched?.address || item.address || (name && destination ? `${name}, ${destination}` : destination);
+    const place = item.stopName || day.stopName || destination;
+    const location = item.enriched?.address || item.address || (name && place ? `${name}, ${place}` : place);
     lines.push(
       "BEGIN:VEVENT",
       `UID:${day.date}-${dayIndex}-${itemIndex}-${fingerprint(`${destination}|${item.name || item.title || ""}|${start}`)}@sproutroute.app`,
