@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { parseInput } from "../../src/backend/services/parseInput.js";
 import { sanitizeRouteIntent } from "../../src/backend/services/inputSafety.js";
 import { allocateRoute } from "../../src/backend/services/routeAllocator.js";
+import { textAsksForRail } from "../../src/backend/services/railPreference.js";
 
 // NIT-302: a train request only survived when the first preference was exactly "train", so the model's own
 // wording ("Train between cities", "Eurostar") or a prompt like "take the train" fell back to flights.
@@ -38,3 +39,14 @@ for (const text of [
     assert.equal(result.transportPreferences[0], "train");
   });
 }
+
+test("a rail word the traveler rules out is not a request for trains", () => {
+  for (const text of [
+    "Paris then Brussels then Amsterdam. Avoid Eurostar; we prefer flights",
+    "No Eurostar; we want to fly",
+    "Do not take the train",
+    "We don't want to travel by train",
+  ]) assert.equal(textAsksForRail(text), false, text);
+  assert.equal(textAsksForRail("We don't want to fly, so we will take the train"), true);
+  assert.equal(textAsksForRail("Travel by train with no stroller"), true);
+});

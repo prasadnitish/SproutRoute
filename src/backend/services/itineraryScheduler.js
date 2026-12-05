@@ -573,8 +573,10 @@ function scheduleDay(day, suggestedActivities, enrichedMap, dateStr, usedActivit
       continue;
     }
 
-    if (options.cityOnly && OUTSIDE_KYOTO_CITY.test(name)) {
-      const city = String(options.routeStop?.name || options.destination || "Kyoto").split(",")[0].trim();
+    // The list names places outside Kyoto, so it only applies when the city is Kyoto or not known.
+    const tripCity = String(options.routeStop?.name || options.destination || "");
+    if (options.cityOnly && (!tripCity || /\bkyoto\b/i.test(tripCity.split(",")[0])) && OUTSIDE_KYOTO_CITY.test(name)) {
+      const city = tripCity.split(",")[0].trim() || "Kyoto";
       warnings.push({ activity: name, type: "outside_city", message: `${name} requires travel outside ${city}.` });
       continue;
     }

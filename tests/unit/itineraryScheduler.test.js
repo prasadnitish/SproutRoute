@@ -457,6 +457,19 @@ test("a city-only trip drops Uji and Kameoka excursions and names the city in th
   assert.ok(outside.every(warning => /outside Kyoto\b/.test(warning.message)), JSON.stringify(outside));
 });
 
+test("a city-only trip to Uji keeps Uji's own sights", () => {
+  const plan = {
+    suggestedActivities: [
+      makeActivity("uji", "Byodo-in Temple", "2 hours"),
+      makeActivity("bridge", "Uji Bridge", "1 hour"),
+    ],
+    dailyItinerary: [{ day: "Day 1", activities: ["uji", "bridge"] }],
+  };
+  const [day] = scheduleItinerary(plan, {}, "2027-10-05", { cityOnly: true, destination: "Uji, Kyoto Prefecture, Japan" });
+  assert.deepEqual(day.scheduled.filter(activity => !activity.isMeal).map(activity => activity.id), ["uji", "bridge"]);
+  assert.equal(day.warnings.some(warning => warning.type === "outside_city"), false);
+});
+
 // NIT-316 (PQ-1): day notes are written before scheduling, so a San Diego Day 1 note named stops that ended up on
 // other days. A note sentence that names a known stop missing from that day is dropped.
 test("a day note never names a stop that is not on that day", () => {
