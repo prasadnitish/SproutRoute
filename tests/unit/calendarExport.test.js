@@ -64,3 +64,21 @@ test("file name comes from the destination", () => {
   assert.equal(icsFilename("San Diego, California"), "sproutroute-san-diego-california.ics");
   assert.equal(icsFilename(""), "sproutroute-trip.ics");
 });
+
+test("a stop without an enriched address is located by its own address or by name in the destination", () => {
+  const plain = [{ date: "2026-12-19", scheduled: [
+    { name: "Balboa Park", scheduledStart: "9:00 AM", scheduledEnd: "11:00 AM", address: "1549 El Prado, San Diego" },
+    { name: "Seaport Village", scheduledStart: "1:00 PM", scheduledEnd: "2:00 PM" },
+  ] }];
+  const ics = buildIcs({ days: plain, destination: "San Diego", now });
+  assert.ok(ics.includes("LOCATION:1549 El Prado\\, San Diego\r\n"));
+  assert.ok(ics.includes("LOCATION:Seaport Village\\, San Diego\r\n"));
+});
+
+test("exporting the same plan twice gives the same event ids, so calendars update instead of duplicating", () => {
+  const uids = (ics) => ics.match(/UID:.+/g);
+  assert.deepEqual(
+    uids(buildIcs({ days, destination: "San Diego", now })),
+    uids(buildIcs({ days, destination: "San Diego", now: new Date("2026-11-15T08:00:00Z") })),
+  );
+});

@@ -62,7 +62,10 @@ export function buildIcs({ days, destination = "", now = new Date() }) {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//SproutRoute//Trip Plan//EN", "CALSCALE:GREGORIAN"];
   for (const { day, dayIndex, item, itemIndex, start, end } of eventsOf(days)) {
     const description = item.description || item.note || "";
-    const location = item.enriched?.address || destination;
+    // Venue details load only when a stop is opened, so most stops have no enriched address. Naming the
+    // venue with its destination still lets calendar apps find the place.
+    const name = item.name || item.title;
+    const location = item.enriched?.address || item.address || (name && destination ? `${name}, ${destination}` : destination);
     lines.push(
       "BEGIN:VEVENT",
       `UID:${day.date}-${dayIndex}-${itemIndex}-${fingerprint(`${destination}|${item.name || item.title || ""}|${start}`)}@sproutroute.app`,
