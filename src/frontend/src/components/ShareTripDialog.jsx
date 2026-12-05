@@ -94,40 +94,42 @@ export default function ShareTripDialog({ isOpen, onClose, tripData, packingList
 
   return (
     <dialog
+      role="dialog"
+      aria-modal="true"
       ref={dialogRef}
       onCancel={onClose}
       aria-labelledby="share-trip-title"
       aria-describedby="share-trip-description"
-      className="w-[calc(100%_-_2rem)] max-w-lg max-h-[90vh] rounded-2xl bg-white p-5 sm:p-6 shadow-xl backdrop:bg-black/40"
+      className="sr-dialog w-[calc(100%_-_2rem)] max-w-lg max-h-[90vh] rounded-2xl bg-white p-5 sm:p-6"
     >
       {isOpen && <>
       <div className="flex items-center justify-between gap-3">
-        <h2 id="share-trip-title" className="text-lg font-bold text-gray-900">Share your trip</h2>
-        <button type="button" onClick={onClose} autoFocus aria-label="Close sharing" className="rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-100 focus-visible:outline-meadow-600">Close</button>
+        <h2 id="share-trip-title" className="text-lg font-bold text-ink">Share your trip</h2>
+        <button type="button" onClick={onClose} autoFocus aria-label="Close sharing" className="rounded-lg px-3 py-2 text-sm text-ink-secondary hover:bg-tonal focus-visible:outline-botanical">Close</button>
       </div>
-      <p id="share-trip-description" className="mt-2 text-sm text-gray-600">Create a link to this exact itinerary, or copy a text summary.</p>
-      <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+      <p id="share-trip-description" className="mt-2 text-sm text-ink-secondary">Create a link to this exact itinerary, or copy a text summary.</p>
+      <div className="mt-3 rounded-xl border border-line bg-golden-soft p-3 text-sm text-golden-ink">
         <p className="font-semibold">{SHARE_PRIVACY_NOTICE}</p>
         <p className="mt-1">The link stops working 7 days after the trip ends. It includes the itinerary, route, dates, weather and packing list.</p>
       </div>
       {share ? <div className="mt-3 space-y-2 ph-no-capture">
-        <label htmlFor="trip-share-link" className="text-sm font-semibold text-gray-700">Trip link</label>
-        <input id="trip-share-link" ref={linkRef} readOnly value={link} className="w-full rounded-lg border border-gray-300 p-2 text-sm" />
-        <p className="text-xs text-gray-600">Expires {formatShareExpiry(share.expiresAt)}</p>
+        <label htmlFor="trip-share-link" className="text-sm font-semibold text-ink-secondary">Trip link</label>
+        <input id="trip-share-link" ref={linkRef} readOnly value={link} className="w-full rounded-lg border border-line-strong p-2 text-sm" />
+        <p className="text-xs text-ink-secondary">Expires {formatShareExpiry(share.expiresAt)}</p>
         <div className="flex gap-3">
-          <button type="button" disabled={busy} onClick={copyLink} className="rounded-lg bg-meadow-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Copy link</button>
-          <button type="button" disabled={busy} onClick={stopSharing} className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50">Stop sharing</button>
+          <button type="button" disabled={busy} onClick={copyLink} className="rounded-lg bg-botanical px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Copy link</button>
+          <button type="button" disabled={busy} onClick={stopSharing} className="rounded-lg border border-line-strong px-3 py-2 text-sm font-semibold text-ink-secondary disabled:opacity-50">Stop sharing</button>
         </div>
       </div> : <div className="mt-3">
-        <button type="button" disabled={busy || !canCreateLink} onClick={createLink} className="rounded-lg bg-meadow-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Create trip link</button>
-        {!canCreateLink && <p className="mt-1 text-xs text-gray-600">Your link will be available once the itinerary finishes loading.</p>}
+        <button type="button" disabled={busy || !canCreateLink} onClick={createLink} className="rounded-lg bg-botanical px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Create trip link</button>
+        {!canCreateLink && <p className="mt-1 text-xs text-ink-secondary">Your link will be available once the itinerary finishes loading.</p>}
       </div>}
-      <p role="status" aria-live="polite" className="my-3 min-h-5 text-sm font-medium text-meadow-800">{status}</p>
-      <label htmlFor="share-trip-summary" className="text-sm font-semibold text-gray-700">Trip summary</label>
-      <textarea id="share-trip-summary" ref={summaryRef} readOnly value={text} className="mt-2 h-40 w-full resize-y rounded-xl border border-gray-300 p-3 text-sm text-gray-800 focus:border-meadow-600 focus:outline-meadow-600" />
+      <p role="status" aria-live="polite" className="my-3 min-h-5 text-sm font-medium text-botanical-pressed">{status}</p>
+      <label htmlFor="share-trip-summary" className="text-sm font-semibold text-ink-secondary">Trip summary</label>
+      <textarea id="share-trip-summary" ref={summaryRef} readOnly value={text} className="mt-2 h-40 w-full resize-y rounded-xl border border-line-strong p-3 text-sm text-ink focus:border-botanical focus:outline-botanical" />
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" disabled={busy} onClick={copySummary} className="rounded-lg bg-meadow-600 px-4 py-2 font-semibold text-white hover:bg-meadow-700 disabled:opacity-50 focus-visible:outline-meadow-600">Copy summary</button>
-        {typeof navigator.share === 'function' && <button type="button" disabled={busy} onClick={shareSummary} className="rounded-lg border border-gray-300 px-4 py-2 font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-meadow-600">Share via…</button>}
+        <button type="button" disabled={busy} onClick={copySummary} className="rounded-lg bg-botanical px-4 py-2 font-semibold text-white hover:bg-botanical-pressed disabled:opacity-50 focus-visible:outline-botanical">Copy summary</button>
+        {typeof navigator.share === 'function' && <button type="button" disabled={busy} onClick={shareSummary} className="rounded-lg border border-line-strong px-4 py-2 font-semibold text-ink-secondary hover:bg-tonal disabled:opacity-50 focus-visible:outline-botanical">Share via…</button>}
       </div>
       </>}
     </dialog>

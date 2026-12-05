@@ -1,4 +1,4 @@
-import { Icon } from "../Icon.jsx";
+import { Icon, weatherIconName } from "../Icon.jsx";
 import { showsChildAges } from "../../utils/childAges.js";
 
 function formatDate(dateStr) {
@@ -17,8 +17,9 @@ export default function HeroTile({ tripData, parsedInput, onEdit, hideTravelers 
   const childrenAges =
     tripData?.parsed?.childrenAges || parsedInput?.childrenAges || [];
   const vibe = tripData?.parsed?.vibe || parsedInput?.vibe;
-  const countryCode =
-    tripData?.trip?.countryCode || parsedInput?.countryCode || "US";
+  const weather = tripData?.weather?.forecast?.[0];
+  const condition = weather?.conditions || weather?.condition || weather?.shortForecast;
+  const pets = tripData?.parsed?.pets || parsedInput?.pets || tripData?.trip?.pets || [];
 
   let durationLabel = "";
   if (startDate && endDate) {
@@ -56,21 +57,24 @@ export default function HeroTile({ tripData, parsedInput, onEdit, hideTravelers 
             {destination}
           </h2>
           {dateLine && (
-            <span className="inline-flex items-center gap-1 text-[12px] font-semibold bg-[#E6F6FE] text-[#075985] rounded-full px-2.5 py-0.5">
+            <span className="sr-stamp">
               <Icon name="calendar" size={11} />
               {dateLine}
             </span>
           )}
+          {condition && <span className="inline-flex items-center gap-1 text-[12px] font-semibold bg-[#E6F6FE] text-[#075985] rounded-full px-2.5 py-0.5">
+            <Icon name={weatherIconName(condition)} size={12} /> {condition}
+          </span>}
           {!hideTravelers && (
             <span className="inline-flex items-center gap-1 text-[12px] font-semibold bg-[#FFF5D6] text-[#7A4A00] rounded-full px-2.5 py-0.5">
               <Icon name="kids" size={11} />
               {peopleLine}
             </span>
           )}
-          {(tripData?.trip?.pets?.length || parsedInput?.pets?.length) > 0 && (
+          {!hideTravelers && pets.length > 0 && (
             <span className="inline-flex items-center gap-1 text-[12px] font-semibold bg-[#FFEDE7] text-[#9E2B0E] rounded-full px-2.5 py-0.5">
               <Icon name="paw" size={11} />
-              Dog along
+              {pets.length === 1 ? (pets[0].species || pets[0].type || "Pet") : `${pets.length} pets`} along
             </span>
           )}
         </div>

@@ -5,8 +5,7 @@
  * re-generated lists with the same items preserve check state, even if
  * the item order within a category changes.
  *
- * Custom items added by the user are stored in localStorage under
- * "sproutroute_custom_items" keyed by category name.
+ * Custom items and checks are scoped to the generated or restored trip.
  */
 
 /**
@@ -51,29 +50,27 @@ export function filterCheckedItems(checkedItemIds, validItemIds) {
   return checkedItemIds.filter((itemId) => validItemIds.has(itemId));
 }
 
-/**
- * Load custom items from localStorage.
- * Returns: { [categoryName]: Array<{ name, quantity, reason, source: "custom" }> }
- */
-export function loadCustomItems() {
+// Anonymous legacy keys contain no trip identifier. Leave them intact.
+export function loadPackingState(tripId, storage) {
+  const empty = { checked: [], customs: {} };
+  if (!tripId) return empty;
   try {
-    const raw = localStorage.getItem("sproutroute_custom_items");
-    return raw ? JSON.parse(raw) : {};
+    const saved = JSON.parse((storage ?? localStorage).getItem("sprout:packing:" + tripId));
+    if (!saved || !Array.isArray(saved.checked) || !saved.customs || typeof saved.customs !== "object") return empty;
+    const customs = Object.fromEntries(Object.entries(saved.customs)
+      .filter(([, items]) => Array.isArray(items))
+      .map(([category, items]) => [category, items.filter(item => item?.source === "custom" && typeof item.name === "string")]));
+    return { checked: saved.checked.filter(id => typeof id === "string"), customs };
   } catch {
-    return {};
+    return empty;
   }
 }
 
-/**
- * Persist custom items to localStorage.
- */
-export function saveCustomItems(customItems) {
+export function savePackingState(tripId, state, storage) {
+  if (!tripId) return;
   try {
-    localStorage.setItem(
-      "sproutroute_custom_items",
-      JSON.stringify(customItems),
-    );
+    (storage ?? localStorage).setItem("sprout:packing:" + tripId, JSON.stringify(state));
   } catch {
-    // Storage quota or private browsing — fail silently.
+    // The checklist remains usable when browser storage is unavailable.
   }
 }

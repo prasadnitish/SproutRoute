@@ -7,7 +7,12 @@ export default defineConfig({
   projects: [
     {
       name: "mocked",
-      use: { ...devices["Desktop Chrome"] },
+      use: {
+        ...devices["Desktop Chrome"],
+        // Fixtures and the preview server run locally. Fail closed on any
+        // unmocked third-party URL, including map iframes and analytics.
+        proxy: { server: "http://127.0.0.1:1", bypass: "localhost,127.0.0.1,[::1]" },
+      },
       testIgnore: /smoke/,
     },
     {

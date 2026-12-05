@@ -1,3 +1,4 @@
+import { formatDuration } from "../../utils/formatDuration.js";
 import { useState, useEffect } from "react";
 import DayTabs from "../DayTabs";
 import LoadingEngagement from "../LoadingEngagement";
@@ -17,7 +18,7 @@ function StopEditMenu({ name, dayTabs, activeDay, canEarlier, canLater, onAction
       <div
         role="menu"
         aria-label={`Edit ${name}`}
-        className="absolute right-0 top-9 z-40 w-52 rounded-xl border border-gray-200 bg-white shadow-lg py-1"
+        className="absolute right-0 top-9 z-40 w-52 rounded-xl border border-gray-200 bg-white py-1"
       >
         {pickingDay ? (
           <>
@@ -31,10 +32,10 @@ function StopEditMenu({ name, dayTabs, activeDay, canEarlier, canLater, onAction
         ) : (
           <>
             <button type="button" role="menuitem" className={itemClass} disabled={!canEarlier} onClick={() => onAction("earlier")}>
-              <Icon name="arrowUp" size={12} /> Move earlier
+              Move earlier
             </button>
             <button type="button" role="menuitem" className={itemClass} disabled={!canLater} onClick={() => onAction("later")}>
-              <Icon name="arrowUp" size={12} className="rotate-180" /> Move later
+              Move later
             </button>
             {dayTabs.length > 1 && (
               <button type="button" role="menuitem" className={itemClass} onClick={() => setPickingDay(true)}>
@@ -127,7 +128,7 @@ function PetBadge({ petFriendly, hasPets, onOpenSafety }) {
     return (
       <button
         onClick={(e) => { e.stopPropagation(); onOpenSafety?.(); }}
-        className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold uppercase tracking-wider bg-amber-50 text-amber-700 rounded-full px-2 py-0.5 hover:bg-amber-100 transition"
+        className="relative z-10 inline-flex items-center gap-1 text-[11px] font-mono font-semibold uppercase tracking-wider bg-amber-50 text-amber-700 rounded-full px-2 py-0.5 hover:bg-amber-100 transition"
       >
         <Icon name="warning" size={10} /> No pets
       </button>
@@ -151,23 +152,10 @@ function DaycareSuggestion({ onOpenSafety }) {
           This day has several no-pet activities. Check safety tab for daycare options.
         </p>
       </div>
-      <Icon name="arrowRight" size={14} className="text-amber-700 mt-0.5" />
     </button>
   );
 }
 
-function formatDuration(raw) {
-  if (raw == null || raw === "") return "";
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    return raw >= 60 ? `${Math.round((raw / 60) * 10) / 10}h` : `${raw}min`;
-  }
-  const str = String(raw).trim();
-  const num = Number(str);
-  if (Number.isFinite(num) && str !== "") {
-    return num >= 60 ? `${Math.round((num / 60) * 10) / 10}h` : `${num}min`;
-  }
-  return str;
-}
 
 function ActivityCard({ activity, onTap, hasPets, onOpenSafety, index = 0 }) {
   const isMeal = activity.isMeal || activity.status === "meal";
@@ -176,31 +164,22 @@ function ActivityCard({ activity, onTap, hasPets, onOpenSafety, index = 0 }) {
   const name = activity.name || activity.title || "Activity";
   const iconName = isMeal ? "food" : categoryIconName(activity.category);
   const enriched = activity.enriched;
-  const photoUrl = enriched?.photos?.[0];
+  const [failedPhoto, setFailedPhoto] = useState(null);
+  const photoUrl = enriched?.photos?.[0] !== failedPhoto ? enriched?.photos?.[0] : null;
   const budColor = isMeal
     ? "bg-[#F4A61D] text-[#102018]"
     : isPetSpot
-      ? "bg-[#E0522D] text-white"
-      : "bg-[#19A95E] text-white";
+      ? "bg-[#FFEDE7] text-[#9E2B0E]"
+      : "bg-[#E5FAEE] text-[#0F6B40]";
 
   return (
     <div
-      role="button"
-      tabIndex={0}
       style={{ "--leaf-index": index }}
-      onClick={() => onTap?.(activity)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onTap?.(activity);
-        }
-      }}
-      aria-label={`View details for ${name}`}
       className={`sr-leaf-card relative flex gap-3 p-3.5 border cursor-pointer ${
         isClosed
-          ? "border-[#F3D5D0] bg-[#FEEEEE] opacity-80"
+          ? "border-[#C2D0C5] bg-[#FEEEEE] opacity-80"
           : isMeal
-            ? "border-[#F4C86A] bg-[#FFFDF5] hover:border-[#F4A61D]"
+            ? "border-[#F4A61D] bg-[#FFF5D6] hover:border-[#F4A61D]"
             : "border-[#E1E8E2] bg-white hover:border-[#19A95E]"
       }`}
     >
@@ -214,7 +193,7 @@ function ActivityCard({ activity, onTap, hasPets, onOpenSafety, index = 0 }) {
             {activity.scheduledStart}
           </span>
         )}
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center mt-1 overflow-hidden ${
+        <div className={`w-[38px] h-[38px] rounded-xl flex items-center justify-center mt-1 overflow-hidden ${
           photoUrl
             ? ""
             : isMeal
@@ -224,7 +203,7 @@ function ActivityCard({ activity, onTap, hasPets, onOpenSafety, index = 0 }) {
                 : "bg-[#E5FAEE] text-[#0F6B40]"
         }`}>
           {photoUrl ? (
-            <img src={photoUrl} alt={name} className="w-full h-full object-cover rounded-xl" />
+            <img src={photoUrl} onError={() => setFailedPhoto(photoUrl)} alt="" className="w-full h-full object-cover rounded-xl" />
           ) : (
             <Icon name={iconName} size={18} />
           )}
@@ -237,15 +216,15 @@ function ActivityCard({ activity, onTap, hasPets, onOpenSafety, index = 0 }) {
       {/* Content */}
       <div className="flex-1 min-w-0">
         {isMeal && activity.mealType && (
-          <span className="inline-block text-[11px] font-mono font-bold uppercase tracking-wider bg-amber-500 text-white rounded px-2 py-0.5 mb-1">
+          <span className="inline-block text-[11px] font-mono font-bold uppercase tracking-wider bg-[#FFF5D6] text-[#7A4A00] rounded px-2 py-0.5 mb-1">
             {activity.mealType}
           </span>
         )}
 
         <div className="flex items-center gap-2 flex-wrap">
-          <p className={`font-semibold text-[15px] leading-tight ${isClosed ? "text-red-700 line-through" : "text-gray-900"}`}>
+          <button type="button" disabled={!onTap} onClick={() => onTap?.(activity)} aria-label={onTap ? `View details for ${name}` : name} className={`sr-stop-trigger text-left font-semibold text-[15px] leading-tight ${isClosed ? "text-red-700 line-through" : "text-gray-900"}`}>
             {name}
-          </p>
+          </button>
           {enriched && <Stars rating={enriched.rating} />}
           {enriched && <PriceLevel level={enriched.priceLevel} />}
           <PetBadge petFriendly={activity.petFriendly} hasPets={hasPets} onOpenSafety={onOpenSafety} />
@@ -342,6 +321,7 @@ export default function ItineraryTile({
   forecast,
   onActivityTap,
   onDayChange,
+  initialDay = 0,
   hasPets = false,
   totalChunks = 1,
   receivedChunks = 1,
@@ -357,7 +337,7 @@ export default function ItineraryTile({
   canUndo = false,
   isEdited = false,
 }) {
-  const [activeDay, setActiveDay] = useState(0);
+  const [activeDay, setActiveDay] = useState(initialDay);
   const [menuFor, setMenuFor] = useState(null);
   const [blockAfter, setBlockAfter] = useState(null);
   const [editStatus, setEditStatus] = useState("");
@@ -474,150 +454,153 @@ export default function ItineraryTile({
 
       <DayTabs days={dayTabs} activeDay={activeDay} onSelectDay={handleDayChange} />
 
-      {activeDay === 0 && <TripTips tips={tips} />}
+      <div role="tabpanel" id={`day-panel-${activeDay}`} aria-labelledby={`day-tab-${activeDay}`} tabIndex={0}>
+        {activeDay === 0 && <TripTips tips={tips} />}
 
-      {totalChunks > 1 && receivedChunks < totalChunks && (
-        <div className="flex items-center gap-2 mt-2 mb-1 text-[12px] text-meadow-700">
-          <span className="inline-block w-3 h-3 border-2 border-meadow-500 border-t-transparent rounded-full animate-spin" />
-          Loading more days ({receivedChunks}/{totalChunks})…
-        </div>
-      )}
-
-      {/* Day header — weather folded in (F4) */}
-      <div className="flex items-center justify-between gap-2 mt-3 mb-2">
-        <div className="flex items-center gap-2 min-w-0">
-          {currentDay.date && (
-            <span className="text-[14px] font-semibold text-gray-800 truncate">
-              {formatDayLabel(currentDay.date, activeDay)}
-            </span>
-          )}
-        </div>
-        {dayForecast && (
-          <div className="flex items-center gap-1.5 text-[12px] text-gray-600 whitespace-nowrap">
-            <Icon name={weatherIconName(dayCondition)} size={14} className="text-gray-500" />
-            {dayHi != null && (
-              <span className="font-semibold">
-                {dayHi}&deg;
-                {dayLo != null && <span className="text-gray-400 font-normal">/{dayLo}&deg;</span>}
-              </span>
-            )}
-            {dayCondition && <span className="text-gray-500">{dayCondition}</span>}
+        {totalChunks > 1 && receivedChunks < totalChunks && (
+          <div className="flex items-center gap-2 mt-2 mb-1 text-[12px] text-meadow-700">
+            <span className="inline-block w-3 h-3 border-2 border-meadow-500 border-t-transparent rounded-full animate-spin" />
+            Loading more days ({receivedChunks}/{totalChunks})…
           </div>
         )}
-      </div>
 
-      {currentDay.notes && (
-        <div className="bg-meadow-50 border border-meadow-200 rounded-xl p-3 mb-3 inline-flex items-start gap-2 w-full">
-          <Icon name="pin" size={14} className="text-meadow-700 mt-0.5" />
-          <p className="text-[13px] text-meadow-900 font-medium leading-snug">{currentDay.notes}</p>
-        </div>
-      )}
-
-      {warnings.filter((w) => w.type === "closed").length > 0 && (
-        <div className="bg-red-50 border border-red-100 rounded-lg p-2 mb-2 inline-flex items-center gap-2 w-full">
-          <Icon name="warning" size={13} className="text-red-600" />
-          <p className="text-[13px] text-red-700 font-medium">
-            {warnings.filter((w) => w.type === "closed").length} activity(ies) closed on this day
-          </p>
-        </div>
-      )}
-
-      {hasPets && activities.filter((a) => a.petFriendly === false).length >= 2 && (
-        <div className="mb-2">
-          <DaycareSuggestion onOpenSafety={onOpenSafety} />
-        </div>
-      )}
-
-      {canEdit && isEdited && (
-        <div className="mb-2 flex items-center gap-3 flex-wrap rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
-          <p className="flex-1 text-[13px] text-gray-700" role="status" aria-live="polite">
-            {editStatus || "You changed this plan."}
-          </p>
-          {canUndo && (
-            <button type="button" onClick={() => { onUndoPlanEdit(); setEditStatus("Last change undone."); }} className="text-[13px] font-semibold text-meadow-700 hover:text-meadow-800">
-              Undo
-            </button>
+        {/* Day header — weather folded in (F4) */}
+        <div className="flex items-center justify-between gap-2 mt-3 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {currentDay.date && (
+              <span className="text-[14px] font-semibold text-gray-800 truncate">
+                {formatDayLabel(currentDay.date, activeDay)}
+              </span>
+            )}
+          </div>
+          {dayForecast && (
+            <div className="flex items-center gap-1.5 text-[12px] text-gray-600 whitespace-nowrap">
+              <Icon name={weatherIconName(dayCondition)} size={14} className="text-gray-500" />
+              {dayHi != null && (
+                <span className="font-semibold">
+                  {dayHi}&deg;
+                  {dayLo != null && <span className="text-gray-400 font-normal">/{dayLo}&deg;</span>}
+                </span>
+              )}
+              {dayCondition && <span className="text-gray-500">{dayCondition}</span>}
+            </div>
           )}
-          <button type="button" onClick={() => { onResetPlanEdits(); setBlockAfter(null); setEditStatus(""); }} className="text-[13px] font-semibold text-gray-600 hover:text-gray-900">
-            Back to original plan
-          </button>
         </div>
-      )}
 
-      {canEdit && editRefused && (
-        <p role="alert" className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-          {editRefused}
-        </p>
-      )}
-
-      {/* Living Vine Timeline — key={activeDay} replays deliberate 850ms vine + 620ms 3D leaf unfurl */}
-      <div key={`vine-day-${activeDay}`} className={activities.length > 0 ? "sr-vine-stage space-y-3 mt-1" : "space-y-2 mt-1"}>
-        {activities.length > 0 && (
-          <svg className="sr-vine-stem h-[calc(100%-24px)]" viewBox="0 0 28 420" preserveAspectRatio="none" aria-hidden="true">
-            <path className="sr-vine-path" d="M14 0 C 6 70, 22 150, 14 230 C 6 310, 20 365, 14 420" />
-          </svg>
+        {currentDay.notes && (
+          <div className="bg-meadow-50 border border-meadow-200 rounded-xl p-3 mb-3 inline-flex items-start gap-2 w-full">
+            <Icon name="pin" size={14} className="text-meadow-700 mt-0.5" />
+            <p className="text-[13px] text-meadow-900 font-medium leading-snug">{currentDay.notes}</p>
+          </div>
         )}
-        {activities.map((activity, i) => {
-          const stopName = activity.name || activity.title || "Stop";
-          return (
-            <div key={i}>
-              <div className="relative flex items-start gap-1">
-                <div className="flex-1 min-w-0">
-                  <ActivityCard
-                    index={i}
-                    activity={activity}
-                    onTap={activity.isCustom ? undefined : onActivityTap}
-                    hasPets={hasPets}
-                    onOpenSafety={onOpenSafety}
-                  />
+
+        {warnings.filter((w) => w.type === "closed").length > 0 && (
+          <div className="bg-red-50 border border-red-100 rounded-lg p-2 mb-2 inline-flex items-center gap-2 w-full">
+            <Icon name="warning" size={13} className="text-red-600" />
+            <p className="text-[13px] text-red-700 font-medium">
+              {warnings.filter((w) => w.type === "closed").length} activity(ies) closed on this day
+            </p>
+          </div>
+        )}
+
+        {hasPets && activities.filter((a) => a.petFriendly === false).length >= 2 && (
+          <div className="mb-2">
+            <DaycareSuggestion onOpenSafety={onOpenSafety} />
+          </div>
+        )}
+
+        {canEdit && isEdited && (
+          <div className="mb-2 flex items-center gap-3 flex-wrap rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
+            <p className="flex-1 text-[13px] text-gray-700" role="status" aria-live="polite">
+              {editStatus || "You changed this plan."}
+            </p>
+            {canUndo && (
+              <button type="button" onClick={() => { onUndoPlanEdit(); setEditStatus("Last change undone."); }} className="text-[13px] font-semibold text-meadow-700 hover:text-meadow-800">
+                Undo
+              </button>
+            )}
+            <button type="button" onClick={() => { onResetPlanEdits(); setBlockAfter(null); setEditStatus(""); }} className="text-[13px] font-semibold text-gray-600 hover:text-gray-900">
+              Back to original plan
+            </button>
+          </div>
+        )}
+
+        {canEdit && editRefused && (
+          <p role="alert" className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+            {editRefused}
+          </p>
+        )}
+
+        {/* Living Vine Timeline — key={activeDay} replays deliberate 850ms vine + 620ms 3D leaf unfurl */}
+        <div key={`vine-day-${activeDay}`} className={activities.length > 0 ? "sr-vine-stage space-y-3 mt-1" : "space-y-2 mt-1"}>
+          {activities.length > 0 && (
+            <svg className="sr-vine-stem h-[calc(100%-24px)]" viewBox="0 0 28 420" preserveAspectRatio="none" aria-hidden="true">
+              <path className="sr-vine-path" d="M14 0 C 6 70, 22 150, 14 230 C 6 310, 20 365, 14 420" />
+            </svg>
+          )}
+          {activities.map((activity, i) => {
+            const stopName = activity.name || activity.title || "Stop";
+            return (
+              <div key={i}>
+                <div className="relative flex items-start gap-1">
+                  <div className="flex-1 min-w-0">
+                    <ActivityCard
+                      index={i}
+                      activity={activity}
+                      onTap={activity.isCustom ? undefined : onActivityTap}
+                      hasPets={hasPets}
+                      onOpenSafety={onOpenSafety}
+                    />
+                  </div>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => setMenuFor(menuFor === i ? null : i)}
+                      aria-haspopup="menu"
+                      aria-expanded={menuFor === i}
+                      aria-label={`Edit ${stopName}`}
+                      className="mt-2 w-8 h-8 flex-shrink-0 inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-meadow-700 hover:bg-meadow-50 transition"
+                    >
+                      <Icon name="pencil" size={14} />
+                    </button>
+                  )}
+                  {canEdit && menuFor === i && (
+                    <StopEditMenu
+                      name={stopName}
+                      dayTabs={dayTabs}
+                      activeDay={activeDay}
+                      canEarlier={canMoveItem(days, activeDay, i, -1)}
+                      canLater={canMoveItem(days, activeDay, i, 1)}
+                      onAction={(action, value) => applyEdit(action, i, value)}
+                      onClose={() => setMenuFor(null)}
+                    />
+                  )}
                 </div>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => setMenuFor(menuFor === i ? null : i)}
-                    aria-haspopup="menu"
-                    aria-expanded={menuFor === i}
-                    aria-label={`Edit ${stopName}`}
-                    className="mt-2 w-8 h-8 flex-shrink-0 inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-meadow-700 hover:bg-meadow-50 transition"
-                  >
-                    <Icon name="pencil" size={14} />
-                  </button>
-                )}
-                {canEdit && menuFor === i && (
-                  <StopEditMenu
-                    name={stopName}
-                    dayTabs={dayTabs}
-                    activeDay={activeDay}
-                    canEarlier={canMoveItem(days, activeDay, i, -1)}
-                    canLater={canMoveItem(days, activeDay, i, 1)}
-                    onAction={(action, value) => applyEdit(action, i, value)}
-                    onClose={() => setMenuFor(null)}
+                {canEdit && blockAfter === i && (
+                  <AddBlockForm
+                    afterName={stopName}
+                    onCancel={() => setBlockAfter(null)}
+                    onAdd={(block) => {
+                      setBlockAfter(null);
+                      if (addBlockAfter(days, activeDay, i, block) === days) return setEditRefused(TOO_LATE);
+                      setEditRefused("");
+                      onEditPlan((d) => addBlockAfter(d, activeDay, i, block));
+                      setEditStatus(`${block.title.trim()} added after ${stopName}.`);
+                    }}
                   />
                 )}
               </div>
-              {canEdit && blockAfter === i && (
-                <AddBlockForm
-                  afterName={stopName}
-                  onCancel={() => setBlockAfter(null)}
-                  onAdd={(block) => {
-                    setBlockAfter(null);
-                    if (addBlockAfter(days, activeDay, i, block) === days) return setEditRefused(TOO_LATE);
-                    setEditRefused("");
-                    onEditPlan((d) => addBlockAfter(d, activeDay, i, block));
-                    setEditStatus(`${block.title.trim()} added after ${stopName}.`);
-                  }}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
 
-      {activities.length > 0 && !activities.every((a) => a.isMeal) && (
-        <p className="text-[12px] text-gray-400 text-center mt-3">
-          &uarr; Tap any activity for details{canEdit ? ". Use the pencil to move or remove a stop." : ""}
-        </p>
-      )}
+        {activities.length > 0 && !activities.every((a) => a.isMeal) && (
+          <p className="text-[12px] text-gray-400 text-center mt-3">
+            &uarr; Tap any activity for details{canEdit ? ". Use the pencil to move or remove a stop." : ""}
+          </p>
+        )}
+      </div>
+      {dayTabs.map((_, i) => i !== activeDay && <div key={i} role="tabpanel" id={`day-panel-${i}`} aria-labelledby={`day-tab-${i}`} hidden />)}
     </section>
   );
 }

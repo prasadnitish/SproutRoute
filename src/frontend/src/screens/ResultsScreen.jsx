@@ -1,3 +1,5 @@
+import { safeText } from "../utils/safeRender.js";
+import { navigateTabs } from "../utils/tabNavigation.js";
 import WebMcpExperiment from "../webmcp/Experiment.jsx";
 import { useState, useMemo } from "react";
 import HeroTile from "../components/mosaic/HeroTile";
@@ -14,7 +16,7 @@ import { Icon } from "../components/Icon.jsx";
 import { pointsFromActivities, pointsFromStops, toMapPoint } from "../utils/mapGeometry.js";
 import { calendarEventCount, downloadIcs } from "../utils/calendarExport.js";
 import { buildReportMailto } from "../utils/reportProblem.js";
-import { carSeatCard, carSeatRowCount } from "../utils/carSeatPresentation.js";
+import { carSeatRowCount } from "../utils/carSeatPresentation.js";
 
 function resolveItinerary(rawDays, suggestedActivities) {
   if (!rawDays || rawDays.length === 0) return [];
@@ -78,6 +80,9 @@ function TabButton({ id, activeTab, setActiveTab, icon, label, count }) {
   return (
     <button
       role="tab"
+      id={`trip-tab-${id}`}
+      aria-controls={`trip-panel-${id}`}
+      tabIndex={active ? 0 : -1}
       aria-selected={active}
       onClick={() => setActiveTab(id)}
       className={`inline-flex items-center gap-2 px-4 sm:px-5 py-3 text-sm font-semibold cursor-pointer transition border-b-2 -mb-px ${
@@ -98,43 +103,6 @@ function TabButton({ id, activeTab, setActiveTab, icon, label, count }) {
         </span>
       )}
     </button>
-  );
-}
-
-function FeedbackRow({ onFeedback }) {
-  const [sent, setSent] = useState(null);
-  const send = (dir) => {
-    setSent(dir);
-    onFeedback?.(dir);
-  };
-  if (sent) {
-    return (
-      <div className="mt-4 rounded-2xl border border-meadow-200 bg-meadow-50/60 p-4 text-center">
-        <p className="text-[13px] text-meadow-800 font-medium">
-          Thanks — we&rsquo;ll use this next time.
-        </p>
-      </div>
-    );
-  }
-  return (
-    <div className="mt-4 rounded-2xl border border-gray-200 bg-white p-4">
-      <p className="text-[13px] font-semibold text-gray-900">Did this feel right?</p>
-      <p className="text-[12px] text-gray-500 mt-0.5">Your signal tunes the next plan we build for you.</p>
-      <div className="flex gap-2 mt-3">
-        <button
-          onClick={() => send("more")}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium text-gray-800 bg-gray-50 hover:bg-meadow-50 hover:text-meadow-800 border border-gray-200 hover:border-meadow-300 rounded-xl px-3 py-2 transition"
-        >
-          <Icon name="heart" size={13} /> More like this
-        </button>
-        <button
-          onClick={() => send("less")}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 text-[13px] font-medium text-gray-800 bg-gray-50 hover:bg-red-50 hover:text-red-800 border border-gray-200 hover:border-red-200 rounded-xl px-3 py-2 transition"
-        >
-          <Icon name="x" size={13} /> Less like this
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -197,7 +165,6 @@ function shouldShowTabsCoach(readOnly) {
   if (readOnly || typeof window === "undefined") return false;
   const params = new URLSearchParams(window.location.search);
   if (params.get("coach") === "1") return true;
-  if (navigator.webdriver) return false;
   try {
     return localStorage.getItem(COACH_KEY) !== "1";
   } catch {
@@ -206,6 +173,7 @@ function shouldShowTabsCoach(readOnly) {
 }
 
 function SafetyTickerStrip({ destination, safetyData, petSafetyData, progress, onOpenSafety }) {
+  const [paused, setPaused] = useState(false);
   const items = [];
   if (safetyData && safetyData.source !== "fallback") {
     if (safetyData.emergencyNumber) items.push(`Emergency: ${safetyData.emergencyNumber}`);
@@ -223,7 +191,7 @@ function SafetyTickerStrip({ destination, safetyData, petSafetyData, progress, o
 
   return (
     <section
-      className="mt-2 rounded-xl border border-[#BDEFD2] bg-[#E5FAEE]/75 px-3 py-1.5 flex items-center gap-3"
+      className="mt-2 rounded-xl border border-[#C2D0C5] bg-[#E5FAEE]/75 px-3 py-1.5 flex items-center gap-3"
       aria-label="Safety for your trip"
       aria-live="polite"
     >
@@ -233,17 +201,17 @@ function SafetyTickerStrip({ destination, safetyData, petSafetyData, progress, o
       </span>
 
       {hasItems ? (
-        <div className="sr-ticker-viewport flex-1 min-w-0">
+        <div className="sr-ticker-viewport flex-1 min-w-0" data-paused={paused}>
           <div className="sr-ticker-track text-[12.5px] font-medium text-[#102018]">
             {[0, 1].map((dup) => (
               <div key={dup} className="flex items-center gap-6 shrink-0" aria-hidden={dup === 1}>
                 {items.map((tip, i) => (
                   <span key={`${dup}-${i}`} className="inline-flex items-center gap-2 whitespace-nowrap">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#19A95E] shrink-0" />
-                    {tip}
+                    {safeText(tip)}
                   </span>
                 ))}
-                <span className="text-[11px] text-[#4B6054] whitespace-nowrap">
+                <span className="text-[11px] text-[#3E5247] whitespace-nowrap">
                   AI-generated guidance — verify locally
                 </span>
               </div>
@@ -254,6 +222,9 @@ function SafetyTickerStrip({ destination, safetyData, petSafetyData, progress, o
         <p className="flex-1 min-w-0 text-[12.5px] text-[#3E5247] truncate">{fallbackText}</p>
       )}
 
+      {hasItems && <button type="button" className="sr-motion-control text-xs font-semibold text-[#0F6B40]" onClick={() => setPaused(!paused)} aria-label={paused ? "Play safety ticker" : "Pause safety ticker"}>
+        {paused ? "Play" : "Pause"}
+      </button>}
       <button
         type="button"
         onClick={onOpenSafety}
@@ -394,14 +365,16 @@ export default function ResultsScreen({
           <button onClick={onGoBack} className="font-semibold underline">Edit trip</button>
         </div>
       </div>}
+      <div className="px-2.5 pt-2.5 sm:px-3.5">
+        <HeroTile tripData={tripData} parsedInput={parsedInput} onEdit={readOnly ? undefined : onGoBack} hideTravelers={readOnly} />
+        {belowHeader}
+      </div>
       {/* Tab bar — valid ARIA tablist, Bright Sunlit Botanical */}
-      <div className="relative sticky top-[52px] z-20 bg-[#FCFBF7] border-b border-[#E1E8E2]">
+      <div className="relative sticky top-[61px] z-20 bg-[#FCFBF7] border-b border-[#E1E8E2]">
         <div
-          role="tablist"
-          aria-label="Trip sections"
           className="flex items-center justify-between gap-2 px-3 sm:px-4"
         >
-          <div className="flex gap-0">
+          <div role="tablist" aria-label="Trip sections" onKeyDown={navigateTabs} className="flex gap-0">
             <TabButton id="plan" activeTab={activeTab} setActiveTab={handleSelectTab} icon="calendar" label="Plan" />
             {(!readOnly || packingList) && <TabButton id="pack" activeTab={activeTab} setActiveTab={handleSelectTab} icon="bag" label="Pack" count={packCount} />}
             {!readOnly && <TabButton id="safety" activeTab={activeTab} setActiveTab={handleSelectTab} icon="shield" label="Safety" count={safetyCount} />}
@@ -410,7 +383,7 @@ export default function ResultsScreen({
             <button
               type="button"
               onClick={() => downloadIcs({ days: scheduledItinerary, destination })}
-              className="hidden sm:inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#0F6B40] hover:bg-[#E5FAEE] border border-[#BDEFD2] rounded-lg px-2.5 py-1 transition cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#0F6B40] hover:bg-[#E5FAEE] border border-[#C2D0C5] rounded-lg px-2.5 py-1 transition cursor-pointer"
             >
               <Icon name="calendar" size={12} /> Add to calendar
             </button>
@@ -429,7 +402,7 @@ export default function ResultsScreen({
             </svg>
             <p className="text-[12px] leading-snug text-[#F2F5F1]">
               Don&rsquo;t miss <strong className="text-[#F4A61D]">Pack</strong> for weather-smart gear &amp;{" "}
-              <strong className="text-[#6EE7A8]">Safety</strong> for car-seat and pet rules.
+              <strong className="text-[#E5FAEE]">Safety</strong> for car-seat and pet rules.
             </p>
             <button
               type="button"
@@ -444,16 +417,7 @@ export default function ResultsScreen({
 
       {/* Plan tab */}
       {activeTab === "plan" && (
-        <div className="p-2.5 sm:p-3.5">
-          {/* Ultra-compact single-row trip strip so Living Vine stops start immediately above the fold */}
-          <HeroTile
-            tripData={tripData}
-            parsedInput={parsedInput}
-            onEdit={readOnly ? undefined : onGoBack}
-            hideTravelers={readOnly}
-          />
-          {belowHeader}
-
+        <div id="trip-panel-plan" role="tabpanel" aria-labelledby="trip-tab-plan" tabIndex={0} className="p-2.5 sm:p-3.5">
           {/* Slim horizontal scrolling safety ticker strip — saves ~120px vertical space */}
           {!readOnly && (
             <SafetyTickerStrip
@@ -482,12 +446,13 @@ export default function ResultsScreen({
           )}
 
           {/* Itinerary with weather folded into the day header (F4) */}
-          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)] lg:items-start">
+          <div className="mt-3 sr-workspace-grid">
             <ItineraryTile
               dailyItinerary={dailyItinerary}
               scheduledItinerary={scheduledItinerary}
               forecast={forecast}
               onActivityTap={handleActivityTap}
+              initialDay={activeDayMap.dayIndex}
               onDayChange={(activities, day, dayIndex) => setActiveDayMap({ activities, day, dayIndex })}
               hasPets={hasPets}
               totalChunks={tripData?._totalChunks || 1}
@@ -505,13 +470,14 @@ export default function ResultsScreen({
               isEdited={!!tripData?._generatedItinerary}
             />
             <PremiumRouteMap
+              compact
               eyebrow="Day map"
               title={`Day ${activeDayMap.day?.routeDay || (activeDayMap.dayIndex || 0) + 1} route`}
               points={activeDayPoints}
               fallbackCenter={activeDayFallbackCenter}
               routeMeta={activeDayMap.day?.routeMeta || null}
               minHeight="min-h-[440px]"
-              className="lg:sticky lg:top-28"
+              className="sr-workspace-aside"
             />
           </div>
 
@@ -526,7 +492,6 @@ export default function ResultsScreen({
           {/* Feedback & Report problem — bottom of Plan (F5) */}
           {!readOnly && (
             <>
-              <FeedbackRow />
               <div className="mt-3 text-center">
                 <a
                   href={buildReportMailto({
@@ -546,9 +511,9 @@ export default function ResultsScreen({
 
       {/* Pack tab */}
       {activeTab === "pack" && (
-        <div>
+        <div id="trip-panel-pack" role="tabpanel" aria-labelledby="trip-tab-pack" tabIndex={0}>
           {packingList ? (
-            <PackingChecklist packingList={packingList} readOnly={readOnly} />
+            <PackingChecklist key={tripData?._accountTripId || "shared"} tripId={tripData?._accountTripId} packingList={packingList} readOnly={readOnly} />
           ) : packingError ? (
             <div className="p-8 text-center text-gray-500" role="alert">
               <div className="mx-auto w-10 h-10 flex items-center justify-center rounded-full bg-red-50 text-red-600 mb-3">
@@ -569,7 +534,7 @@ export default function ResultsScreen({
               <div className="mx-auto w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 mb-3">
                 <Icon name="bag" size={18} />
               </div>
-              <p className="font-medium">Generating packing list&hellip;</p>
+              <p className="font-medium">{progress?.packing === "done" ? "No packing list was saved with this trip." : "Generating packing list…"}</p>
             </div>
           )}
         </div>
@@ -577,21 +542,21 @@ export default function ResultsScreen({
 
       {/* Safety tab — F4: own tab, not a bottom tile on Plan */}
       {activeTab === "safety" && (
-        <div className="p-3 sm:p-4 space-y-3">
-          <SafetyTile safetyData={safetyData} />
-          <CarSeatCard carSeatData={carSeatData} destination={destination} skipped={carSeatSkipped} />
-          {petSafetyData && <PetSafetyTile petSafetyData={petSafetyData} />}
-          {!safetyData && !carSeatCard(carSeatData, destination) && !carSeatSkipped && !petSafetyData && (
-            <div className="p-8 text-center text-gray-500">
-              <div className="mx-auto w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 mb-3">
-                <Icon name="shield" size={18} />
-              </div>
-              <p className="font-medium">{progress?.safety === "done" ? "Safety guidance is unavailable. Try generating the trip again." : "Gathering safety info…"}</p>
-            </div>
-          )}
+        <div id="trip-panel-safety" role="tabpanel" aria-labelledby="trip-tab-safety" tabIndex={0} className="sr-workspace-grid p-3 sm:p-4">
+          <div className="space-y-3">
+            {safetyData && <SafetyTile safetyData={safetyData} />}
+            {!safetyData && <p className="rounded-xl border border-line bg-white p-4 text-sm text-ink-secondary">{progress?.safety === "done" ? "Destination safety guidance is unavailable." : "Gathering safety info…"}</p>}
+          </div>
+          <aside className="sr-workspace-aside space-y-3">
+            <CarSeatCard carSeatData={carSeatData} destination={destination} skipped={carSeatSkipped} />
+            {petSafetyData && <PetSafetyTile petSafetyData={petSafetyData} />}
+          </aside>
         </div>
       )}
 
+      {["plan", ...(!readOnly || packingList ? ["pack"] : []), ...(!readOnly ? ["safety"] : [])]
+        .filter(id => id !== activeTab)
+        .map(id => <div key={id} role="tabpanel" id={`trip-panel-${id}`} aria-labelledby={`trip-tab-${id}`} hidden />)}
       <ActivityDetailPanel
         activity={selectedActivity}
         placesData={selectedKey ? enrichedData?.[selectedKey] : null}

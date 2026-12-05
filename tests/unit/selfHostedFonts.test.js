@@ -30,11 +30,15 @@ test("the app entry imports the self-hosted Inter and Space Grotesk faces", () =
 
 test("Tailwind font families use the names the Fontsource packages register", () => {
   const { fontFamily } = tailwind.theme.extend;
-  assert.ok(fontFamily.sans.includes('"Inter Variable"'), "sans must start with Inter Variable");
+  assert.ok(fontFamily.sans.includes('"Inter Variable"'), "the sans stack must include its bundled Inter fallback");
   assert.ok(fontFamily.body.includes('"Inter Variable"'));
   assert.ok(fontFamily.display.includes('"Space Grotesk Variable"'));
 });
 
 test("the page body font matches the Tailwind sans stack", () => {
-  assert.match(readFileSync("src/frontend/src/index.css", "utf8"), /font-family:\s*"Inter Variable"/);
+  const css = readFileSync("src/frontend/src/index.css", "utf8");
+  const body = css.match(/(?:^|\n)body\s*\{([^}]*)\}/)?.[1];
+  const families = body?.match(/font-family:\s*([^;]+);/)?.[1].split(",").map(name => name.trim());
+  assert.deepEqual(families, tailwind.theme.extend.fontFamily.sans);
+  assert.deepEqual(families.slice(0, 2), ['"General Sans"', '"Inter Variable"']);
 });

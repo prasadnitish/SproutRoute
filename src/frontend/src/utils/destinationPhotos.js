@@ -1,6 +1,6 @@
 /**
  * Curated local destination postcard library for GeneratingScreen.
- * Loads instantly from /postcards/*.png with zero external API latency or failure risk.
+ * Loads instantly from /postcards/*.jpg with zero external API latency or failure risk.
  */
 
 const POSTCARDS = {
@@ -26,38 +26,31 @@ const POSTCARDS = {
   },
 };
 
-const COMPATIBLE_SETS = {
-  // Pacific Northwest: waterfront + evergreen forest boardwalk only (never tropical/sandy beach)
-  seattle: ["seattle", "nature"],
-  // Warm coastal / beach destinations
-  beach: ["beach", "city"],
-  // Parks, mountains, camping, lakes
-  nature: ["nature", "city"],
-  // Urban / international city breaks
-  city: ["city", "nature"],
-};
+// Only label these local scenes for places where the depicted geography fits.
+// Anchor the entire input: a conflict, ambiguous city, or multi-stop route has no deck.
+const US = "(?:,? (?:united states(?: of america)?|usa|us))?";
+const CA = "(?:,? canada)?";
+const region = (state, country = US) => `(?:,? (?:${state}))?${country}`;
+const requiredRegion = (state, country) => `,? (?:${state})${country}`;
+const DECKS = [
+  [`seattle${region("wa|washington")}`, ["seattle", "nature"]],
+  [`(?:tacoma|bellevue|olympic national park|(?:mount |mt )?rainier(?: national park)?)${region("wa|washington")}`, ["nature"]],
+  [`pacific northwest${US}`, ["nature"]],
+  [`portland${requiredRegion("or|oregon", US)}`, ["nature"]],
+  [`vancouver${requiredRegion("bc|british columbia", CA)}`, ["nature"]],
+  [`banff(?: national park)?${region("ab|alberta", CA)}`, ["nature"]],
+  [`(?:maui|oahu|kauai|honolulu|waikiki|hawaii)${region("hi|hawaii")}`, ["beach"]],
+  [`(?:san diego|laguna beach|santa barbara)${region("ca|california")}`, ["beach"]],
+  [`(?:new york city|new york|nyc|brooklyn)${region("ny|new york")}`, ["city"]],
+  [`boston${region("ma|massachusetts")}`, ["city"]],
+].map(([pattern, keys]) => ({ pattern: new RegExp(`^(?:${pattern})$`), keys }));
 
 export function getDestinationPostcards(parsedInput) {
-  const dest = String(parsedInput?.destination || "").toLowerCase();
-  const vibe = String(parsedInput?.vibe || "").toLowerCase();
+  const dest = String(parsedInput?.destination || "").normalize("NFD")
+    .replace(/[\u0300-\u036f.'’ʻ]/g, "").toLowerCase().trim()
+    .replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ");
   const hasPets = (parsedInput?.pets?.length || 0) > 0;
-
-  let primaryKey = "city";
-  if (/seattle|portland|vancouver|pacific|rain|olympic|tacoma|bellevue/.test(dest) || /rain/.test(vibe)) {
-    primaryKey = "seattle";
-  } else if (
-    /beach|san diego|miami|hawaii|maui|florida|cancun|coast|island|monterey|santa barbara|malibu|oahu|kauai/.test(dest) ||
-    /beach|cruise/.test(vibe)
-  ) {
-    primaryKey = "beach";
-  } else if (
-    /park|mountain|yellowstone|yosemite|banff|camp|lake|tahoe|colorado|utah|alaska|zion|glacier|acadia/.test(dest) ||
-    /camp|adventure|nature/.test(vibe)
-  ) {
-    primaryKey = "nature";
-  }
-
-  const order = COMPATIBLE_SETS[primaryKey] || ["city", "nature"];
+  const order = DECKS.find(deck => deck.pattern.test(dest))?.keys || [];
 
   return order.map((key, idx) => {
     const base = POSTCARDS[key];

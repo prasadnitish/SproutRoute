@@ -1,6 +1,7 @@
 import {beginJourney,markJourney} from '../services/journeyTrace.js';
 import { useState, useCallback, useRef, useEffect } from "react";
-import { STORAGE_KEYS, loadJSON, saveJSON } from "../utils/storage.js";
+import { plannerKey, loadLocalTrip } from "../utils/plannerStorage.js";
+import { STORAGE_KEYS, saveJSON } from "../utils/storage.js";
 import { addRecentTrip } from "../utils/recentTrips.js";
 import { analytics } from "../utils/analytics.js";
 import { needsAgeConfirmation, withConfirmedAges, withSkippedAges, shouldFetchCarSeat } from "../utils/childAges.js";
@@ -55,11 +56,14 @@ function compactPrefetchedAttractionsByStopId(raw) {
   );
 }
 
-export function useTrip() {
+export function useTrip(owner) {
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
+  const generatedCache = useRef(null);
   const [screen, setScreen] = useState("input"); // "input" | "generating" | "results"
   const [tripInput, setTripInput] = useState("");
   const [parsedInput, setParsedInput] = useState(null);
-  const [tripData, setTripData] = useState(() => loadJSON(STORAGE_KEYS.trip));
+  const [tripData, setTripData] = useState(null);
   const [packingList, setPackingList] = useState(null);
   const [packingError, setPackingError] = useState(null);
   const [safetyData, setSafetyData] = useState(null);
@@ -315,6 +319,9 @@ export function useTrip() {
 
     const signal = abortRef.current?.signal;
 
+    const tripId = crypto.randomUUID();
+    const generationOwner = ownerRef.current;
+
     // Packing is independent of itinerary AI; start as soon as trip dates are known.
     void fetchPackingInBackground(formData, signal);
     let safetyStarted = false;
@@ -333,6 +340,7 @@ export function useTrip() {
           markStep("weather", "active");
           setTripData(prev => ({
             ...prev,
+            _accountTripId: tripId,
             trip: event.data.trip,
             routePlan: event.data.routePlan,
             parsed,
@@ -378,6 +386,7 @@ export function useTrip() {
           // Show results screen IMMEDIATELY with destination data
           setTripData(prev => ({
             ...prev,
+            _accountTripId: tripId,
             trip: event.data,
             parsed,
           }));
@@ -441,18 +450,20 @@ export function useTrip() {
             parsed,
             // The stream is finished: nothing will replace the itinerary now, so it can be edited.
             _complete: true,
-            _accountTripId: crypto.randomUUID(),
+            _accountTripId: tripId,
           };
           setTripData(fullData);
-          saveJSON(STORAGE_KEYS.trip, fullData);
+          generatedCache.current = { id: tripId, owner: generationOwner };
+          const key = plannerKey(STORAGE_KEYS.trip, generationOwner);
+          if (key) saveJSON(key, { ...fullData, packingList: result.packingList || null });
           if (result.packingList) {
             setPackingList(result.packingList);
           }
-          addRecentTrip({
+          if (generationOwner !== undefined) addRecentTrip({
             destination: parsed?.destination,
             startDate: parsed?.startDate,
             endDate: parsed?.endDate,
-          });
+          }, generationOwner);
           analytics.tripCompleted(parsed?.destination, fullData.trip?.duration);
           if (result.routePlan) {
             markStep("weather", "done");
@@ -615,20 +626,37 @@ export function useTrip() {
       : prev));
   }, []);
 
+  useEffect(() => {
+    const cached = generatedCache.current;
+    if (!cached || !tripData?._complete || cached.id !== tripData._accountTripId || cached.owner !== owner) return;
+    const key = plannerKey(STORAGE_KEYS.trip, owner);
+    if (key) saveJSON(key, { ...tripData, packingList, safetyData, carSeatData, petSafetyData });
+  }, [owner, tripData, packingList, safetyData, carSeatData, petSafetyData]);
+
   const restoreSavedTrip = useCallback(({id,snapshot}) => {
     abortRef.current?.abort();
+    generatedCache.current = null;
     const data = snapshot.tripData;
     setTripData({...data,_complete:true,_accountTripId:id});
     setParsedInput(data.parsed || data.trip);
     setPackingList(data.packingList || null);
     setPackingError(null);
     setError(null);
-    setSafetyData(null);
-    setPetSafetyData(null);
-    setCarSeatData(null);
+    setSafetyData(data.safetyData || null);
+    setPetSafetyData(data.petSafetyData || null);
+    setCarSeatData(data.carSeatData || null);
     setProgress({ resolve: 'done', itinerary: 'done', weather: 'done', packing: 'done', safety: 'done' });
     setScreenWithHistory('results');
   },[setScreenWithHistory]);
+
+  const resumeTrip = () => {
+    const data = loadLocalTrip(owner);
+    if (data) {
+      const id = data._accountTripId || crypto.randomUUID();
+      restoreSavedTrip({ id, snapshot: { tripData: data } });
+      generatedCache.current = { id, owner };
+    }
+  };
 
   const goBack = useCallback(() => {
     // Abort background fetches before going back
@@ -645,6 +673,6 @@ export function useTrip() {
     screen, tripInput, parsedInput, tripData, packingList, packingError, safetyData, petSafetyData, carSeatData, routePrefetch,
     progress, error, STEPS,
     submitTrip, confirmAges, selectDestination, confirmRouteTrip, goBack, retryPacking,
-    editPlan, undoPlanEdit, resetPlanEdits, restoreSavedTrip,
+    editPlan, undoPlanEdit, resetPlanEdits, restoreSavedTrip, resumeTrip,
   };
 }

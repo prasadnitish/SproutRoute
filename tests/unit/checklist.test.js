@@ -4,8 +4,8 @@ import {
   filterCheckedItems,
   getPackingItemIds,
   makeItemId,
-  loadCustomItems,
-  saveCustomItems,
+  loadPackingState,
+  savePackingState,
 } from "../../src/frontend/src/utils/checklist.js";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -116,17 +116,18 @@ test("filterCheckedItems returns empty array when all IDs are stale", () => {
   assert.deepEqual(filtered, []);
 });
 
-// ── loadCustomItems / saveCustomItems ───────────────────────────────────────
-
-test("loadCustomItems returns empty object when localStorage is empty", () => {
-  // Node environment has no localStorage — the function should catch the error and return {}
-  const result = loadCustomItems();
-  assert.deepEqual(result, {});
+test("unavailable storage leaves a usable empty checklist", () => {
+  assert.deepEqual(loadPackingState("trip"), { checked: [], customs: {} });
+  assert.doesNotThrow(() => savePackingState("trip", { checked: [], customs: {} }));
 });
 
-test("saveCustomItems does not throw in environments without localStorage", () => {
-  // Should fail silently in Node test environment
-  assert.doesNotThrow(() => {
-    saveCustomItems({ Clothing: [{ name: "Test", quantity: "1" }] });
-  });
+test("progress and custom items stay with their trip, including identical trips", () => {
+  const map = new Map();
+  const storage = { getItem: key => map.get(key), setItem: (key, value) => map.set(key, value) };
+  const first = { checked: ["clothing||jacket||1"], customs: { Gear: [{name: "Camera", quantity: "1", source: "custom"}] } };
+  savePackingState("first", first, storage);
+  assert.deepEqual(loadPackingState("second", storage), { checked: [], customs: {} });
+  assert.deepEqual(loadPackingState("first", storage), first);
+  savePackingState(null, first, storage);
+  assert.equal(map.size, 1);
 });

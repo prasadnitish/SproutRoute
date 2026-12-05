@@ -1,10 +1,15 @@
+import { navigateTabs } from "../utils/tabNavigation.js";
+
 export default function DayTabs({ days, activeDay, onSelectDay }) {
   return (
-    <div role="tablist" aria-label="Itinerary days" className="flex gap-2 overflow-x-auto pb-2">
+    <div role="tablist" onKeyDown={navigateTabs} aria-label="Itinerary days" className="flex gap-2 overflow-x-auto pb-2">
       {days.map((day, i) => (
         <button
           key={i}
           role="tab"
+          id={`day-tab-${i}`}
+          aria-controls={`day-panel-${i}`}
+          tabIndex={activeDay === i ? 0 : -1}
           aria-selected={activeDay === i}
           onClick={() => onSelectDay(i)}
           className={`px-3.5 py-2 rounded-full text-xs font-semibold cursor-pointer border transition whitespace-nowrap active:scale-[0.96] ${

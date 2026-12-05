@@ -1,9 +1,12 @@
+import { clearAccountPlannerData, hasAuthStorage } from "../utils/plannerStorage.js";
 import { useEffect, useRef, useState } from "react";
 import {
   accountRequest,
   checked,
   getAccountClient,
   listAccountTrips,
+  saveAccountTrip,
+  undoAccountTripSave,
 } from "../services/account.js";
 import {
   accountTripDraft,
@@ -16,12 +19,12 @@ import AccountDeletion, {
 } from "./AccountDeletion.jsx";
 
 const button =
-  "rounded-xl border border-[#C2D0C5] bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#102018] hover:bg-[#F2F5F1] disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
+  "min-h-11 min-w-11 rounded-xl border border-line-strong bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-ink hover:bg-tonal disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
 const primaryButton =
-  "rounded-xl border border-[#0F6B40] bg-[#0F6B40] px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#0B5432] disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
+  "min-h-11 min-w-11 rounded-xl border border-botanical bg-botanical px-3.5 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-botanical-pressed disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
 const input =
-  "block w-full rounded-xl border border-[#C2D0C5] bg-white p-2.5 text-[#102018] focus:outline-2 focus:outline-[#0F6B40]";
-const title = "text-lg font-display font-bold text-[#102018]";
+  "block w-full rounded-xl border border-line-strong bg-white p-2.5 text-ink focus:outline-2 focus:outline-botanical";
+const title = "text-lg font-display font-bold text-ink";
 const providers = ["google", "apple"];
 const providerName = (provider) =>
   provider[0].toUpperCase() + provider.slice(1);
@@ -43,8 +46,13 @@ export default function AccountPanel({
   onOpenTrip,
   profile,
   onProfile,
+  onOwnerChange,
+  onOwnerExit,
   initiallyOpen = false,
 }) {
+  const [pendingProfile, setPendingProfile] = useState(null);
+  const [accountError, setAccountError] = useState(false);
+  const [storedAuth, setStoredAuth] = useState(hasAuthStorage);
   const [open, setOpen] = useState(initiallyOpen);
   const [client, setClient] = useState(null);
   const [session, setSession] = useState(null);
@@ -64,6 +72,7 @@ export default function AccountPanel({
     );
   });
   const [draft, setDraft] = useState(() => readTripDraft());
+  const [lastSave, setLastSave] = useState(null);
   const [rows, setRows] = useState([]);
   const [more, setMore] = useState(false);
   const [merge, setMerge] = useState(false);
@@ -81,7 +90,16 @@ export default function AccountPanel({
   const previousAccount = useRef(null);
 
   useEffect(() => {
-    if (!open) return;
+    const changed = event => {
+      if (event.key === null || /^sb-.+-auth-token$/.test(event.key)) setStoredAuth(hasAuthStorage());
+    };
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
+
+  useEffect(() => {
+    if (!open && !storedAuth) return;
+    setAccountError(false);
     const element = dialog.current;
     element?.showModal();
     let active = true;
@@ -90,31 +108,40 @@ export default function AccountPanel({
         if (active) setClient(sdk);
       })
       .catch((err) => {
-        if (active) setStatus(err.message);
+        if (active) { setAccountError(true); setStatus(err.message); }
       });
     return () => {
       active = false;
       element?.close();
     };
-  }, [open]);
+  }, [open, storedAuth]);
 
   useEffect(() => {
     if (!client) return;
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((_event, next) => {
-      const nextId = next?.user?.id;
+      const nextId = next?.user?.is_anonymous ? null : next?.user?.id;
       if (previousAccount.current && nextId !== previousAccount.current) {
         // Drop all in-memory private views when this or another tab changes accounts.
-        clearTripDraft();
+        const departingOwner = previousAccount.current;
+        previousAccount.current = nextId || null;
+        onOwnerExit?.();
+        setSession(null);
+        setRows([]);
+        setPendingProfile(null);
+        setLastSave(null);
+        clearAccountPlannerData(departingOwner);
+        try { clearTripDraft(); } catch { /* session storage unavailable */ }
         window.location.replace("/");
         return;
       }
       previousAccount.current = nextId || null;
       setSession(next);
+      onOwnerChange?.(nextId || null);
     });
     return () => subscription.unsubscribe();
-  }, [client]);
+  }, [client, onOwnerChange, onOwnerExit]);
 
   useEffect(() => {
     let current = true;
@@ -124,7 +151,7 @@ export default function AccountPanel({
     if (open && accountId && client)
       listAccountTrips(client, accountId)
         .then((page) => {
-          if (current) {
+          if (current && previousAccount.current === accountId) {
             setRows(page);
             setMore(page.length === 25);
           }
@@ -155,7 +182,7 @@ export default function AccountPanel({
       .eq("id", id)
       .single()
       .then((result) => {
-        if (!active) return;
+        if (!active || previousAccount.current !== accountId) return;
         const row = checked(result);
         history.replaceState({}, "", "/account");
         onOpenTrip(row);
@@ -182,6 +209,7 @@ export default function AccountPanel({
     }
   }
   function show() {
+    setLastSave(null);
     try {
       if (tripData) {
         newId.current ??= crypto.randomUUID();
@@ -197,6 +225,7 @@ export default function AccountPanel({
   }
   function close() {
     dialog.current?.close();
+    setPendingProfile(null);
     setOpen(false);
   }
   function clearPending() {
@@ -204,19 +233,22 @@ export default function AccountPanel({
     setDraft(null);
   }
   async function save() {
-    checked(
-      await client.from("account_trips").upsert(
-        {
-          ...draft,
-          user_id: accountId,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id,id" },
-      ),
-    );
+    const saved = await saveAccountTrip(client, accountId, draft);
+    if (previousAccount.current !== accountId) return;
+    setLastSave(saved);
     clearPending();
     setGeneration((x) => x + 1);
     setStatus("Trip saved to your account.");
+  }
+  async function undoSave() {
+    await undoAccountTripSave(client, accountId, lastSave);
+    if (previousAccount.current !== accountId) return;
+    const next = lastSave.draft;
+    setLastSave(null);
+    setDraft(next);
+    setGeneration(value => value + 1);
+    setStatus("Save undone.");
+    stageTripDraft(next);
   }
   async function providerSignIn(provider) {
     const options = { provider, options: { redirectTo } };
@@ -235,6 +267,7 @@ export default function AccountPanel({
         .eq("id", id)
         .single(),
     );
+    if (previousAccount.current !== accountId) return;
     if (!row?.snapshot?.tripData)
       throw new Error("This saved itinerary is unavailable.");
     if (onOpenTrip) {
@@ -250,10 +283,12 @@ export default function AccountPanel({
       </button>
       {open && (
         <dialog
+          role="dialog"
+          aria-modal="true"
           ref={dialog}
           onCancel={close}
           aria-label="SproutRoute account"
-          className="ph-no-capture max-h-[90dvh] w-[min(94vw,32rem)] overflow-auto rounded-2xl p-5 shadow-xl backdrop:bg-black/40"
+          className="sr-dialog ph-no-capture max-h-[90dvh] w-[min(94vw,32rem)] overflow-auto rounded-2xl p-5"
         >
           <div className="flex items-center justify-between gap-4">
             <h2 className={title}>
@@ -268,8 +303,14 @@ export default function AccountPanel({
               {status}
             </p>
           )}
+          {lastSave && lastSave.userId === accountId && (
+            <div className="flex items-center gap-3 mt-3">
+              <span className="sr-stamp sr-stamp-slam" aria-hidden="true">Saved</span>
+              <button type="button" disabled={busy} className={button + " min-h-11"} onClick={() => run(undoSave)}>Undo</button>
+            </div>
+          )}
           {draft && (
-            <div className="my-3 rounded-xl bg-meadow-50 p-3">
+            <div className="my-3 rounded-xl bg-botanical-soft p-3">
               <p className="font-semibold">{draft.destination}</p>
               {accountId ? (
                 <button
@@ -295,7 +336,7 @@ export default function AccountPanel({
             </div>
           )}
           {!client ? (
-            <p role="status">Connecting to your account…</p>
+            !accountError && <p role="status">Connecting to your account…</p>
           ) : !accountId ? (
             <div className="mt-4 space-y-3">
               <form
@@ -391,7 +432,7 @@ export default function AccountPanel({
                   {rows.map((row) => (
                     <li key={row.id}>
                       <button
-                        className="py-2 text-meadow-700 underline"
+                        className="py-2 text-botanical underline"
                         onClick={() => run(() => openSaved(row.id))}
                       >
                         {row.destination}
@@ -409,6 +450,7 @@ export default function AccountPanel({
                           accountId,
                           rows.length,
                         );
+                        if (previousAccount.current !== accountId) return;
                         setRows([...rows, ...page]);
                         setMore(page.length === 25);
                       })
@@ -429,15 +471,25 @@ export default function AccountPanel({
                           "/api/v1/profile/me",
                           session,
                         );
+                        if (previousAccount.current !== accountId) return;
                         if (data.profile) {
-                          onProfile(data.profile);
-                          setStatus("Family profile loaded for planning.");
+                          setPendingProfile({ owner: accountId, profile: data.profile });
+                          setStatus("");
                         } else setStatus("No family profile saved.");
                       })
                     }
                   >
                     Load account profile
                   </button>
+                  {pendingProfile?.owner === accountId && <div className="my-2 rounded-xl border border-line bg-tonal p-3">
+                    <p className="mb-2 text-sm">Keep your family profile on this device for future trips with this account?</p>
+                    <button type="button" className={primaryButton} onClick={() => run(() => {
+                      onProfile(pendingProfile.profile, accountId);
+                      setPendingProfile(null);
+                      setStatus("Family profile saved on this device.");
+                    })}>Keep profile on this device</button>
+                    <button type="button" className={button} onClick={() => setPendingProfile(null)}>Cancel</button>
+                  </div>}
                   {profile && (
                     <button
                       className={button}

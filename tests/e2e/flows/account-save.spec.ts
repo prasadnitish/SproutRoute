@@ -3,6 +3,8 @@ import { test, expect } from "@playwright/test";
 test("a handoff survives sign-in and saves only after the parent confirms the destination account", async ({
   page,
 }) => {
+  await page.route(/^https?:\/\/(?!localhost:4173\/)/, route => route.abort());
+  await page.route("**/api/v1/telemetry/**", route => route.fulfill({status: 204}));
   const token = "x".repeat(43);
   const tripData = {
     trip: {
@@ -74,6 +76,25 @@ test("a handoff survives sign-in and saves only after the parent confirms the de
       saved = route.request().postDataJSON();
       return route.fulfill({ status: 201, body: "" });
     }
+    const params = new URL(route.request().url()).searchParams;
+    if (route.request().method() === "PATCH") {
+      expect(params.get("user_id")).toBe("eq." + user.id);
+      expect(params.get("id")).toBe("eq." + saved.id);
+      if (params.get("updated_at") !== "eq." + saved.updated_at)
+        return route.fulfill({ json: null });
+      saved = { ...saved, ...route.request().postDataJSON() };
+      return route.fulfill({ json: { id: saved.id } });
+    }
+    if (route.request().method() === "DELETE") {
+      expect(params.get("user_id")).toBe("eq." + user.id);
+      expect(params.get("id")).toBe("eq." + saved.id);
+      expect(params.get("updated_at")).toBe("eq." + saved.updated_at);
+      const removed = saved;
+      saved = undefined;
+      return route.fulfill({ json: { id: removed.id } });
+    }
+    if (params.get("select") === "destination,snapshot,updated_at")
+      return route.fulfill({ json: saved ? [{ destination: saved.destination, snapshot: saved.snapshot, updated_at: saved.updated_at }] : [] });
     const single = route.request().headers().accept?.includes("object");
     return route.fulfill({
       json: single
@@ -100,9 +121,27 @@ test("a handoff survives sign-in and saves only after the parent confirms the de
   expect(saved.snapshot.tripData.scheduledItinerary[0].scheduled[0].id).toBe(
     "park",
   );
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("Save undone.")).toBeVisible();
+  expect(saved).toBeUndefined();
+  await page.getByRole("button", { name: "Save to this account" }).click();
   await page.getByRole("button", { name: "Seattle", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save trip", exact: true }),
   ).toBeVisible();
+  const original = structuredClone(saved);
+  await page.getByRole("button", { name: "Save trip", exact: true }).click();
+  await page.getByRole("button", { name: "Save to this account" }).click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText("Save undone.")).toBeVisible();
+  expect(saved).toEqual(original);
+
+  await page.getByRole("button", { name: "Save to this account" }).click();
+  await expect(page.getByText("Trip saved to your account.")).toBeVisible();
+  const subsequent = { ...saved, destination: "Updated elsewhere", updated_at: "2030-01-01T00:00:00Z" };
+  saved = subsequent;
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText(/trip has changed since you saved it/i)).toBeVisible();
+  expect(saved).toBe(subsequent);
 });

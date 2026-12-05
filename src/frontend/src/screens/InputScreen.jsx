@@ -1,3 +1,4 @@
+import { plannerKey } from "../utils/plannerStorage.js";
 import WebMcpExperiment from "../webmcp/Experiment.jsx";
 import { useState, useRef, useEffect } from "react";
 import { analytics } from "../utils/analytics.js";
@@ -58,9 +59,9 @@ function formatDates(startDate, endDate) {
   return endDate ? `${fmt(startDate)} – ${fmt(endDate)}` : fmt(startDate);
 }
 
-export default function InputScreen({ onSubmit, savedProfile, geo }) {
+export default function InputScreen({ onSubmit, savedProfile, geo, owner }) {
   const [text, setText] = useState(() => {
-    try { return sessionStorage.getItem(SESSION_KEY) || ""; } catch { return ""; }
+    try { return sessionStorage.getItem(plannerKey(SESSION_KEY, owner)) || ""; } catch { return ""; }
   });
   const [activeVibe, setActiveVibe] = useState(null);
   const [tags, setTags] = useState({});
@@ -68,8 +69,8 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
   const textareaRef = useRef(null);
 
   useEffect(() => {
-    setRecentTrips(loadRecentTrips());
-  }, []);
+    setRecentTrips(loadRecentTrips(owner));
+  }, [owner]);
 
   const toggleTag = (key) => {
     setTags((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -89,7 +90,7 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
   const submit = (rawText) => {
     const base = (rawText ?? text).trim();
     if (!base) return;
-    try { sessionStorage.setItem(SESSION_KEY, base); } catch { /* quota */ }
+    try { if (owner !== undefined) sessionStorage.setItem(plannerKey(SESSION_KEY, owner), base); } catch { /* quota */ }
 
     const extras = [];
     const activeVibeObj = VIBES.find((v) => v.key === activeVibe);
@@ -150,7 +151,7 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
 
       {/* Compact, joyful open header — zero wasted box height, unified logo + Kid & Dog palette */}
       <header className="text-center flex flex-col items-center gap-2">
-        <div className="inline-flex items-center gap-2 rounded-full bg-[#FFF5D6] border border-[#F0D290] px-3 py-1">
+        <div className="inline-flex items-center gap-2 rounded-full bg-[#FFF5D6] border border-[#C2D0C5] px-3 py-1">
           <SproutLogo size={18} className="shrink-0" />
           <span className="text-[11px] font-mono font-bold uppercase tracking-[0.12em] text-[#7A4A00]">
             Kid + Dog Ready · Family Trip Planner
@@ -159,7 +160,7 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
         <h1 className="font-display font-extrabold text-[28px] sm:text-[36px] leading-[1.1] tracking-tight text-[#102018]">
           Plan a family trip in <span className="text-[#0F6B40]">one prompt.</span>
         </h1>
-        <p className="text-[#4B6054] text-[14px] max-w-xl">
+        <p className="text-[#3E5247] text-[14px] max-w-xl">
           Daily itinerary, weather-smart packing list, and kid &amp; pet safety — all in one go.
         </p>
       </header>
@@ -174,13 +175,13 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
             {contextChips.map((c) => (
               <span
                 key={c.key}
-                className="inline-flex items-center gap-1.5 bg-[#E5FAEE] border border-[#BDEFD2] text-[#0F6B40] rounded-full pl-2.5 pr-1.5 py-1 text-[12px] font-semibold"
+                className="inline-flex items-center gap-1.5 bg-[#E5FAEE] border border-[#C2D0C5] text-[#0F6B40] rounded-full pl-2.5 pr-1.5 py-1 text-[12px] font-semibold"
               >
                 <Icon name={c.icon} size={12} />
                 <span>{c.label}</span>
                 <button
                   onClick={c.onRemove}
-                  className="w-4 h-4 inline-flex items-center justify-center rounded-full hover:bg-[#D1F7E3] text-[#0F6B40]"
+                  className="w-4 h-4 inline-flex items-center justify-center rounded-full hover:bg-[#E5FAEE] text-[#0F6B40]"
                   aria-label={`Remove ${c.label}`}
                 >
                   <Icon name="x" size={10} />
@@ -202,14 +203,14 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
               placeholder="e.g. Rainy weekend in Seattle with a 3-year-old and our golden retriever"
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8F6F0] border-t border-[#E6ECE7] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8F6F0] border-t border-[#E1E8E2] px-3.5 py-2.5">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               {TRAVELER_TAGS.map((t) => {
                 const selected = !!tags[t.key];
                 const activeStyle =
                   t.key === "pet"
                     ? "bg-[#FFEDE7] border-[#E0522D] text-[#9E2B0E]"
-                    : "bg-[#FFF5D6] border-[#E09B18] text-[#7A4A00]";
+                    : "bg-[#FFF5D6] border-[#7A4A00] text-[#7A4A00]";
                 return (
                   <button
                     key={t.key}
@@ -219,7 +220,7 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
                     className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold transition cursor-pointer border ${
                       selected
                         ? activeStyle
-                        : "bg-white border-[#D6E0D8] text-[#3E5247] hover:border-[#0F6B40] hover:text-[#0F6B40]"
+                        : "bg-white border-[#C2D0C5] text-[#3E5247] hover:border-[#0F6B40] hover:text-[#0F6B40]"
                     }`}
                   >
                     <Icon name={t.icon} size={13} />
@@ -275,10 +276,10 @@ export default function InputScreen({ onSubmit, savedProfile, geo }) {
           {EXAMPLES.map((ex, idx) => {
             const tileTone =
               idx === 0
-                ? "bg-[#E5FAEE] text-[#0F6B40] border-[#BDEFD2]"
+                ? "bg-[#E5FAEE] text-[#0F6B40] border-[#C2D0C5]"
                 : idx === 1
-                  ? "bg-[#E6F6FE] text-[#075985] border-[#BAE6FD]"
-                  : "bg-[#FFF5D6] text-[#7A4A00] border-[#F4C86A]";
+                  ? "bg-[#E6F6FE] text-[#075985] border-[#C2D0C5]"
+                  : "bg-[#FFF5D6] text-[#7A4A00] border-[#F4A61D]";
             return (
               <button
                 key={ex.key}

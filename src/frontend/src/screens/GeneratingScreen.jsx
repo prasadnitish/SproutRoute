@@ -42,7 +42,7 @@ function BotanicalProgressTrail({ steps, progress }) {
                 : "Sprouting your route…"}
           </span>
         </div>
-        <span className="text-[12px] font-mono font-bold text-[#7A4A00] bg-[#FFF5D6] border border-[#F0D290] rounded-full px-2.5 py-0.5 shrink-0">
+        <span className="text-[12px] font-mono font-bold text-[#7A4A00] bg-[#FFF5D6] border border-[#C2D0C5] rounded-full px-2.5 py-0.5 shrink-0">
           {pct}%
         </span>
       </div>
@@ -53,7 +53,7 @@ function BotanicalProgressTrail({ steps, progress }) {
           className="h-full rounded-full transition-all duration-700 ease-out"
           style={{
             width: `${pct}%`,
-            background: "linear-gradient(90deg, #0F6B40 0%, #19A95E 65%, #F4A61D 100%)",
+            backgroundColor: pct === 100 ? "var(--sr-sun-gold)" : "var(--sr-emerald-deep)",
           }}
           role="progressbar"
           aria-valuenow={pct}
@@ -75,10 +75,10 @@ function BotanicalProgressTrail({ steps, progress }) {
               key={stepKey}
               className={`flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 border text-[11px] font-semibold transition-all duration-300 ${
                 isDone
-                  ? "bg-[#E5FAEE] border-[#BDEFD2] text-[#0F6B40]"
+                  ? "bg-[#E5FAEE] border-[#C2D0C5] text-[#0F6B40]"
                   : isActive
-                    ? "bg-[#FFF5D6] border-[#F0D290] text-[#7A4A00]"
-                    : "bg-[#FCFBF7] border-[#E6ECE7] text-[#5C6E63]"
+                    ? "bg-[#FFF5D6] border-[#C2D0C5] text-[#7A4A00]"
+                    : "bg-[#FCFBF7] border-[#E1E8E2] text-[#5C6E63]"
               }`}
             >
               <Icon name={isDone ? "check" : meta.icon} size={12} />
@@ -94,7 +94,7 @@ function BotanicalProgressTrail({ steps, progress }) {
 function Row({ label, value, onEdit }) {
   if (!value) return null;
   return (
-    <div className="flex items-start gap-3 py-2 border-b border-[#EDF1EE] last:border-b-0">
+    <div className="flex items-start gap-3 py-2 border-b border-[#E1E8E2] last:border-b-0">
       <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-[#5C6E63] w-16 flex-shrink-0 mt-0.5">
         {label}
       </p>
@@ -128,16 +128,47 @@ export default function GeneratingScreen({
   const [cardIdx, setCardIdx] = useState(0);
   const [factIdx, setFactIdx] = useState(0);
 
+  const [paused, setPaused] = useState(false);
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setCardIdx((prev) => (prev + 1) % postcards.length);
-      setFactIdx((prev) => (prev + 1) % WAIT_FACTS.length);
-    }, 3200);
-    return () => window.clearInterval(id);
-  }, [postcards.length]);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let id;
+    function schedule() {
+      window.clearInterval(id);
+      if (error || !postcards.length || paused || motion.matches) return;
+      id = window.setInterval(() => {
+        setCardIdx((prev) => (prev + 1) % postcards.length);
+        setFactIdx((prev) => (prev + 1) % WAIT_FACTS.length);
+      }, 3200);
+    }
+    schedule();
+    motion.addEventListener("change", schedule);
+    return () => {
+      window.clearInterval(id);
+      motion.removeEventListener("change", schedule);
+    };
+  }, [postcards.length, paused, error]);
+
+  if (error) return (
+    <div className="max-w-md mx-auto px-4 py-6">
+      <div
+          className="w-full bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-700"
+          role="alert"
+          aria-live="assertive"
+        >
+          <p className="font-semibold">Something went wrong</p>
+          <p className="mt-1">{error}</p>
+          <button
+            onClick={onGoBack}
+            className="mt-2 text-red-700 hover:text-red-900 font-medium text-xs cursor-pointer inline-flex items-center gap-1"
+          >
+            Go back and try again
+          </button>
+        </div>
+    </div>
+  );
 
   // The ages question comes first: the server guessed, and the traveler has not answered or skipped.
-  if (needsAgeConfirmation(parsedInput) && !parsedInput.carSeatSuppressed && !error) {
+  if (needsAgeConfirmation(parsedInput) && !parsedInput.carSeatSuppressed) {
     return (
       <div className="max-w-md mx-auto px-4 py-12">
         <ChildAgesCard
@@ -182,7 +213,7 @@ export default function GeneratingScreen({
     progress?.itinerary !== "active" &&
     progress?.itinerary !== "done";
 
-  const activeCard = postcards[cardIdx % postcards.length];
+  const activeCard = postcards.length ? postcards[cardIdx % postcards.length] : null;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-6 md:py-8 flex flex-col gap-5">
@@ -200,7 +231,7 @@ export default function GeneratingScreen({
             ) : null}
           </h2>
         </div>
-        <p className="text-[#4B6054] text-[13px]">
+        <p className="text-[#3E5247] text-[13px]">
           Hand-picking kid &amp; pet-ready stops while we check the forecast.
         </p>
       </header>
@@ -215,9 +246,9 @@ export default function GeneratingScreen({
           onBack={onGoBack}
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.25fr)_minmax(260px,0.75fr)] gap-4 items-stretch">
+        <div className={activeCard ? "grid grid-cols-1 md:grid-cols-[minmax(0,1.25fr)_minmax(260px,0.75fr)] gap-4 items-stretch" : ""}>
           {/* Animated Destination Postcard Stage */}
-          <div className="bg-white border border-[#E1E8E2] rounded-tl-[8px] rounded-tr-2xl rounded-b-2xl p-3 flex flex-col justify-between">
+          {activeCard && <div className="bg-white border border-[#E1E8E2] rounded-tl-[8px] rounded-tr-2xl rounded-b-2xl p-3 flex flex-col justify-between">
             <div
               key={activeCard.key}
               className="sr-postcard-enter relative aspect-[16/9] w-full rounded-xl overflow-hidden bg-[#F2F5F1]"
@@ -227,7 +258,7 @@ export default function GeneratingScreen({
                 alt={activeCard.tag}
                 className="w-full h-full object-cover"
               />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#102018]/80 via-[#102018]/35 to-transparent p-3.5 pt-10">
+              <div className="absolute inset-x-0 bottom-0 bg-[#102018] px-3 py-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF5D6] text-[#7A4A00] px-2.5 py-0.5 text-[11px] font-mono font-bold uppercase tracking-wider">
                   <Icon name="pin" size={10} />
                   {activeCard.tag}
@@ -246,23 +277,25 @@ export default function GeneratingScreen({
                 </span>
                 <span className="truncate">{WAIT_FACTS[factIdx]}</span>
               </p>
-              <div className="flex items-center gap-1.5 shrink-0" role="tablist" aria-label="Destination previews">
-                {postcards.map((card, i) => (
+              <div className="flex items-center gap-1.5 shrink-0" role="group" aria-label="Destination previews">
+                <button type="button" className="sr-motion-control text-xs font-semibold text-[#0F6B40]" onClick={() => setPaused(!paused)}>
+                  {paused ? "Play previews" : "Pause previews"}
+                </button>
+                {postcards.length > 1 && postcards.map((card, i) => (
                   <button
                     key={card.key}
                     type="button"
-                    role="tab"
-                    aria-selected={i === cardIdx}
+                    aria-pressed={i === cardIdx}
                     aria-label={`Preview ${card.tag}`}
-                    onClick={() => setCardIdx(i)}
-                    className={`h-2 rounded-full transition-all cursor-pointer ${
+                    onClick={() => { setPaused(true); setCardIdx(i); }}
+                    className={`sr-postcard-selector rounded-full transition-colors cursor-pointer ${
                       i === cardIdx ? "w-5 bg-[#0F6B40]" : "w-2 bg-[#C2D0C5] hover:bg-[#19A95E]"
                     }`}
                   />
                 ))}
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* Parsed assumption card — editable trip brief */}
           <div className="bg-white border border-[#E1E8E2] rounded-2xl p-4 flex flex-col justify-between">
@@ -293,7 +326,7 @@ export default function GeneratingScreen({
               )}
             </div>
 
-            <div className="mt-4 pt-3 border-t border-[#EDF1EE] flex items-center justify-between text-[12px] text-[#5C6E63]">
+            <div className="mt-4 pt-3 border-t border-[#E1E8E2] flex items-center justify-between text-[12px] text-[#5C6E63]">
               <span>Something off?</span>
               <button
                 type="button"
@@ -307,22 +340,7 @@ export default function GeneratingScreen({
         </div>
       )}
 
-      {error && (
-        <div
-          className="w-full bg-red-50 border border-red-200 rounded-2xl p-4 text-sm text-red-700"
-          role="alert"
-          aria-live="assertive"
-        >
-          <p className="font-semibold">Something went wrong</p>
-          <p className="mt-1">{error}</p>
-          <button
-            onClick={onGoBack}
-            className="mt-2 text-red-700 hover:text-red-900 font-medium text-xs cursor-pointer inline-flex items-center gap-1"
-          >
-            <Icon name="arrowLeft" size={12} /> Go back and try again
-          </button>
-        </div>
-      )}
+
     </div>
   );
 }

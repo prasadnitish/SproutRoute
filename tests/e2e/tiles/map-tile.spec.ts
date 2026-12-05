@@ -14,6 +14,22 @@ test.describe("MapTile", () => {
     await expect(page.locator("iframe").first()).toBeVisible();
   });
 
+  test("map controls are opaque, shadow-free and thumb-sized at phone width", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const map = page.getByRole("region", { name: /day map day 1 route/i });
+    await map.getByRole("button", { name: /expand day map/i }).click();
+    const link = map.getByRole("link", { name: "Open map" });
+    const size = await link.boundingBox();
+    expect(size?.height).toBeGreaterThanOrEqual(44);
+    for (const node of [link, map.getByText(/longest straight-line hop|estimated travel/i).first()]) {
+      const style = await node.evaluate(el => {
+        const css = getComputedStyle(el);
+        return [css.backdropFilter, css.boxShadow];
+      });
+      expect(style).toEqual(["none", "none"]);
+    }
+  });
+
   test("iframe src contains mapped day coordinates", async ({ page }) => {
     const iframe = page.locator("iframe").first();
     const src = await iframe.getAttribute("src");

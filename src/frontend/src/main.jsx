@@ -6,6 +6,7 @@ import App from "./App.jsx";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/space-grotesk";
 import "./index.css";
+import "./components/secondary.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

@@ -12,6 +12,7 @@ test.describe("Error States", () => {
     await page.locator("textarea").fill("Beach vacation in Maui");
     await page.getByRole("button", { name: /plan it/i }).click();
     await expect(page.getByText(/something went wrong/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("progressbar")).toHaveCount(0);
   });
 
   test("trip-plan 500 → error message shown", async ({ page }) => {

@@ -106,7 +106,7 @@ export default function OAuthConsent() {
   }
 
   return (
-    <main className="mx-auto max-w-lg space-y-5 px-6 py-12">
+    <main className="sr-secondary mx-auto max-w-lg space-y-5 px-6 py-12">
       <h1 className="text-3xl font-bold">Connect your SproutRoute library</h1>
       {!authorizationId ? (
         <p>
@@ -145,7 +145,7 @@ export default function OAuthConsent() {
             <button
               type="submit"
               disabled={busy}
-              className={buttonClass + " bg-green-800 text-white"}
+              className={buttonClass + " bg-botanical text-white"}
             >
               Allow access
             </button>

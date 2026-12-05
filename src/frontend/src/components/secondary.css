@@ -1,0 +1,67 @@
+.sr-dialog {
+  border: 1px solid var(--sr-border);
+  color: var(--sr-ink);
+  background: var(--sr-surface);
+  max-block-size: 90dvh;
+  overscroll-behavior: contain;
+}
+
+.sr-dialog::backdrop {
+  background: rgb(16 32 24 / 40%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.sr-activity-dialog {
+  margin-inline-end: 0;
+  margin-block: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #root:has(.sr-activity-dialog:modal) > :first-child {
+    transform: perspective(1200px) scale(.94) rotateX(2deg);
+    transform-origin: top center;
+    transition: transform 460ms var(--sr-ease-spring);
+  }
+}
+
+@media (max-width: 639px) {
+  .sr-dialog :is(button, select, a[href], input:not([type=checkbox])),
+  .sr-secondary :is(button, select, a[href], input:not([type=checkbox]), label:has(input[type=checkbox])) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .sr-dialog a[href], .sr-secondary a[href] {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .sr-consent-dialog {
+    margin: auto 0 0;
+    max-width: 100%;
+  }
+
+  .sr-activity-dialog {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 90dvh;
+    margin: auto 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+}
+
+.sr-dialog.sr-launch-intro {
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  background: #F8F6F0;
+}
