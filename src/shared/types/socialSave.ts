@@ -67,3 +67,19 @@ export interface SocialBillingStatus {
   /** false in the production free tier, where there is nothing to buy; true in staging. */
   purchasable: boolean;
 }
+
+/** OAuth providers the web client can offer. */
+export type WebOAuthProvider = "google" | "apple";
+
+/** GET /api/v1/social-save/config: public settings for the web sign-in client. 503 when sign-in is unavailable. */
+export interface AccountSignInConfig {
+  /** Supabase project URL. */
+  url: string;
+  /** Supabase publishable (anon) key. */
+  key: string;
+  /**
+   * OAuth buttons the web shows, from AUTH_WEB_PROVIDERS. Empty means email code is the only
+   * sign-in on web: a provider is listed only once its web OAuth is set up in Supabase Auth.
+   */
+  providers: WebOAuthProvider[];
+}
