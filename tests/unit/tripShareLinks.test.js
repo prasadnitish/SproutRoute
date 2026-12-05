@@ -14,3 +14,25 @@ test('"Plan your own trip" goes to the App Store on iPhone and iPad, and to the 
   assert.equal(planYourOwnHref(android), '/');
   assert.equal(planYourOwnHref(undefined), '/');
 });
+
+test('account deletion stops every share link this device owns and forgets its owner tokens', async () => {
+  const { stopDeviceShares, shareOwnerKey } = await import('../../src/frontend/src/utils/tripShare.js');
+  const data = new Map([
+    [shareOwnerKey('a'.repeat(43)), JSON.stringify({ value: { ownerToken: 'owner-a' }, __expiresAt: Date.now() + 60000 })],
+    [shareOwnerKey('b'.repeat(43)), JSON.stringify({ value: { ownerToken: 'owner-b' }, __expiresAt: Date.now() + 60000 })],
+    ['sprout:profile', '{}'],
+  ]);
+  const storage = {
+    get length() { return data.size; },
+    key: (i) => [...data.keys()][i] ?? null,
+    getItem: (k) => data.get(k) ?? null,
+    removeItem: (k) => data.delete(k),
+  };
+  const revoked = [];
+  await stopDeviceShares(async (token, owner) => {
+    revoked.push([token[0], owner]);
+    if (token[0] === 'b') throw Object.assign(new Error('gone'), { status: 404 });
+  }, storage);
+  assert.deepEqual(revoked, [['a', 'owner-a'], ['b', 'owner-b']]);
+  assert.deepEqual([...data.keys()], ['sprout:profile']);
+});
