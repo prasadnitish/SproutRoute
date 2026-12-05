@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import ResultsScreen from './ResultsScreen.jsx';
 import { getTripShare, revokeTripShare } from '../services/api.js';
 import { loadJSON } from '../utils/storage.js';
@@ -14,11 +14,22 @@ function GetTheApp() {
   </section>;
 }
 
+function subscribeToHash(notify) {
+  window.addEventListener('hashchange', notify);
+  return () => window.removeEventListener('hashchange', notify);
+}
+
+const currentHash = () => window.location.hash;
+
 export default function SharedTripScreen() {
+  const hash = useSyncExternalStore(subscribeToHash, currentHash);
+  return <SharedTripView key={hash} {...shareHandoff(hash)} />;
+}
+
+function SharedTripView({ token, mcp }) {
   const [shared, setShared] = useState(null);
   const [error, setError] = useState('');
   const [stopping, setStopping] = useState(false);
-  const {token,mcp} = shareHandoff(window.location.hash) || {};
   const ownerToken = !mcp && loadJSON(shareOwnerKey(token))?.ownerToken;
 
   useEffect(() => {
@@ -26,14 +37,26 @@ export default function SharedTripScreen() {
     const controller = new AbortController();
     getTripShare(token, { mcp, signal: controller.signal }).then(data => {
       if (data.snapshot?.schemaVersion !== 1 || !data.snapshot?.tripData || !Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= Date.now()) throw new Error('This trip link has expired or is unavailable.');
-      setShared(data);
+      if (!controller.signal.aborted) setShared(data);
     }).catch(err => { if (!controller.signal.aborted) setError(err.message || 'This trip link is unavailable.'); });
     return () => controller.abort();
   }, [token,mcp]);
 
   useEffect(() => {
     if (!shared) return;
-    const timer = setTimeout(() => { setShared(null); setError('This trip link has expired.'); }, Math.max(0, Date.parse(shared.expiresAt) - Date.now()));
+    const expiry = Date.parse(shared.expiresAt);
+    let timer;
+    function checkExpiry() {
+      const remaining = expiry - Date.now();
+      if (remaining > 0) {
+        // Browser timers use a signed 32-bit delay. Recheck longer-lived links.
+        timer = setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      setShared(null);
+      setError('This trip link has expired.');
+    }
+    checkExpiry();
     return () => clearTimeout(timer);
   }, [shared]);
 

@@ -287,10 +287,10 @@ export const getTravelSafety = async (payload, { signal, onRetry, onRateLimitInf
 // --- Pet travel safety ---
 
 /** Fetch pet travel guidance (airline policies + entry requirements). */
-export const petTravelCheck = async ({ pets, destination, countryCode, travelMode }, { signal, onRetry, onRateLimitInfo } = {}) =>
+export const petTravelCheck = async ({ pets, destination, countryCode, travelMode, startDate }, { signal, onRetry, onRateLimitInfo } = {}) =>
   fetchWithRetry(
     `${API_BASE_URL}/api/v1/safety/pet-travel-check`,
-    { ...POST_OPTS({ pets, destination, countryCode, travelMode }), signal },
+    { ...POST_OPTS({ pets, destination, countryCode, travelMode, startDate }), signal },
     { maxRetries: 1, timeoutMs: 20000, onRetry, onRateLimitInfo },
   );
 

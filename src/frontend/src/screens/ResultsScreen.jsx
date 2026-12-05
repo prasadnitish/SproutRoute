@@ -243,9 +243,9 @@ export default function ResultsScreen({
   packingError,
   error,
   onRetry,
-  safetyData,
-  petSafetyData,
-  carSeatData,
+  safetyData: tripSafety,
+  petSafetyData: tripPetSafety,
+  carSeatData: tripCarSeat,
   enrichedData,
   enrich,
   onGoBack,
@@ -287,6 +287,13 @@ export default function ResultsScreen({
     );
   }, [tripData?.weather, tripData?.routePlan, tripData?.stopWeather]);
   const routePlan = tripData?.routePlan || null;
+  const [safetyStopId, setSafetyStopId] = useState(null);
+  const safetyStop = routePlan?.stops?.find(stop => stop.id === safetyStopId) || routePlan?.stops?.[0];
+  // Older saved routes contain one unscoped response. Only display advice
+  // associated with this stop, even when an old response is present.
+  const safetyData = safetyStop ? tripSafety?.byStop?.[safetyStop.id] : tripSafety;
+  const petSafetyData = safetyStop ? tripPetSafety?.byStop?.[safetyStop.id] : tripPetSafety;
+  const carSeatData = safetyStop ? tripCarSeat?.byStop?.[safetyStop.id] : tripCarSeat;
   const stopWeather = tripData?.stopWeather || {};
   const rawItinerary =
     tripData?.tripPlan?.dailyItinerary ||
@@ -301,7 +308,7 @@ export default function ResultsScreen({
   );
   const destination =
     tripData?.parsed?.destination || tripData?.trip?.destination;
-  const hasPets = (tripData?.trip?.pets?.length || parsedInput?.pets?.length || 0) > 0;
+  const hasPets = (tripData?.trip?.pets?.length || tripData?.parsed?.pets?.length || parsedInput?.pets?.length || 0) > 0;
   const carSeatSkipped = !!(tripData?.parsed?.carSeatSuppressed || parsedInput?.carSeatSuppressed);
   const childCount = tripData?.parsed?.childrenAges?.length || parsedInput?.childrenAges?.length || 0;
   const routeMapPoints = useMemo(() => pointsFromStops(routePlan?.stops || []), [routePlan]);
@@ -421,7 +428,7 @@ export default function ResultsScreen({
           {/* Slim horizontal scrolling safety ticker strip — saves ~120px vertical space */}
           {!readOnly && (
             <SafetyTickerStrip
-              destination={destination}
+              destination={safetyStop?.name || destination}
               safetyData={safetyData}
               petSafetyData={petSafetyData}
               progress={progress}
@@ -544,11 +551,25 @@ export default function ResultsScreen({
       {activeTab === "safety" && (
         <div id="trip-panel-safety" role="tabpanel" aria-labelledby="trip-tab-safety" tabIndex={0} className="sr-workspace-grid p-3 sm:p-4">
           <div className="space-y-3">
+            {safetyStop && (
+              <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
+                Safety destination
+                <select className="rounded-lg border border-line bg-white px-3 py-2" value={safetyStop.id} onChange={event => setSafetyStopId(event.target.value)}>
+                  {routePlan.stops.map(stop => <option key={stop.id} value={stop.id}>{stop.name}{stop.countryCode ? ` (${stop.countryCode})` : ""}</option>)}
+                </select>
+              </label>
+            )}
             {safetyData && <SafetyTile safetyData={safetyData} />}
             {!safetyData && <p className="rounded-xl border border-line bg-white p-4 text-sm text-ink-secondary">{progress?.safety === "done" ? "Destination safety guidance is unavailable." : "Gathering safety info…"}</p>}
           </div>
           <aside className="sr-workspace-aside space-y-3">
-            <CarSeatCard carSeatData={carSeatData} destination={destination} skipped={carSeatSkipped} />
+            <CarSeatCard carSeatData={carSeatData} destination={safetyStop?.name || destination} skipped={carSeatSkipped} />
+            {progress?.safety === "done" && childCount > 0 && !carSeatSkipped && !carSeatData && (
+              <p className="text-sm text-ink-secondary">Car seat guidance is unavailable for this destination.</p>
+            )}
+            {progress?.safety === "done" && hasPets && !petSafetyData && (
+              <p className="text-sm text-ink-secondary">Pet travel guidance is unavailable for this destination.</p>
+            )}
             {petSafetyData && <PetSafetyTile petSafetyData={petSafetyData} />}
           </aside>
         </div>

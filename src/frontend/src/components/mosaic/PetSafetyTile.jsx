@@ -211,7 +211,7 @@ export default function PetSafetyTile({ petSafetyData }) {
   const localTips = petSafetyData.localTips || [];
   const hasTips = driveTips.length > 0 || localTips.length > 0;
 
-  if (!hasAirlineData && !hasEntryData && !hasTips) return null;
+  if (!hasAirlineData && !hasEntryData && !hasTips && !hasDocs) return null;
 
   // Collect all required documents from airline guidance + top-level
   const allDocs = new Set(requiredDocuments || []);

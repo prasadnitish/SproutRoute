@@ -286,7 +286,7 @@ export default function AccountPanel({
           role="dialog"
           aria-modal="true"
           ref={dialog}
-          onCancel={close}
+          onCancel={(event) => { if (event.target === event.currentTarget) close(); }}
           aria-label="SproutRoute account"
           className="sr-dialog ph-no-capture max-h-[90dvh] w-[min(94vw,32rem)] overflow-auto rounded-2xl p-5"
         >

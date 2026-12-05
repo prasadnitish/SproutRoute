@@ -2,9 +2,17 @@ import { formatDuration } from "../utils/formatDuration.js";
 import { Icon } from "./Icon.jsx";
 import ModalSheet from "./ModalSheet.jsx";
 
-export default function ActivityDetailPanel({ activity, placesData, isOpen, onClose }) {
+export default function ActivityDetailPanel({ activity, placesData: latest, isOpen, onClose }) {
 
   if (!isOpen || !activity) return null;
+
+  const known = activity.enriched || {};
+  const details = Object.fromEntries(
+    Object.entries(latest || {}).filter(([, value]) => value != null && value !== "")
+  );
+  // Keep photos and their credits from the same response.
+  const photoSource = latest?.photos?.length ? latest : known;
+  const placesData = { ...known, ...details, photos: photoSource.photos, photoAttributions: photoSource.photoAttributions };
 
   const name = activity.name || activity.title || "Activity";
   const category = activity.category || activity.tags?.[0] || "Activity";
@@ -18,7 +26,8 @@ export default function ActivityDetailPanel({ activity, placesData, isOpen, onCl
     ? priceLevelMap[placesData.priceLevel] ?? "\u2014"
     : "\u2014";
 
-  const mapsUrl = placesData?.mapsUrl
+  const website = webLink(placesData.website);
+  const mapsUrl = webLink(placesData.mapsUrl)
     || `https://www.google.com/maps/search/${encodeURIComponent(name)}`;
 
   return (
@@ -121,13 +130,13 @@ export default function ActivityDetailPanel({ activity, placesData, isOpen, onCl
             {placesData?.phone && (
               <InfoCell label="Phone" value={placesData.phone} />
             )}
-            {placesData?.website && (
+            {website && (
               <div className="bg-tonal rounded-xl p-3">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted mb-0.5">
                   Website
                 </p>
                 <a
-                  href={placesData.website}
+                  href={website}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sm font-semibold text-botanical hover:underline"
@@ -158,6 +167,15 @@ export default function ActivityDetailPanel({ activity, placesData, isOpen, onCl
         </div>
     </ModalSheet>
   );
+}
+
+function webLink(value) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 function InfoCell({ label, value }) {

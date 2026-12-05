@@ -582,6 +582,18 @@ test("POST /api/v1/safety/pet-travel-check returns 422 for invalid travelMode", 
   assert.equal(res.statusCode, 200);
 });
 
+test("pet safety keeps train and unspecified arrivals free of car and airline advice", async () => {
+  const app = createApp({ enableRequestLogging: false });
+  for (const travelMode of ["train", "unknown"]) {
+    const res = await invokeRoute(app, "POST", "/api/v1/safety/pet-travel-check", {
+      destination: "Berlin", countryCode: "DE", pets: [{ type: "dog" }], travelMode,
+    });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.airlineGuidance, null);
+    assert.equal(res.body.driveTips, null);
+  }
+});
+
 test("POST /api/v1/safety/pet-travel-check skips airlines for drive mode", async () => {
   process.env.ANTHROPIC_API_KEY = "test-key";
 
@@ -655,6 +667,24 @@ test("POST /api/v1/safety/pet-travel-check returns airline guidance with DI mock
 
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.airlineGuidance[0].pet, "TestDog");
+});
+
+test("trip metadata preserves unresolved geocoding countries on stream and bundle paths", async () => {
+  const plan = { overview: "", suggestedActivities: [], dailyItinerary: [], tips: [] };
+  const app = createApp({
+    enableRequestLogging: false,
+    geocodeLocationFn: async () => ({ lat: 50, lon: 13, displayName: "Fixture" }),
+    getWeatherForecastFn: async () => ({ forecast: [] }),
+    generateTripPlanFn: async () => plan,
+    generateTripPlanChunkedFn: async () => plan,
+    generatePackingListFn: async () => ({ categories: [] }),
+  });
+  const input = { destination: "Fixture", ...futureRange(30, 2), adults: 1, activities: ["parks"] };
+  const stream = await invokeStreamRoute(app, input);
+  const bundle = await invokeRoute(app, "POST", "/api/v1/trip/bundle", input);
+  assert.equal(bundle.statusCode, 200);
+  assert.equal(parseSseEvents(stream.body).find(e => e.event === "destination").data.countryCode, null);
+  assert.equal(bundle.body.trip.countryCode, null);
 });
 
 test("POST /api/v1/trip/stream emits route before stop-level weather and itinerary for multi-stop trips", async () => {

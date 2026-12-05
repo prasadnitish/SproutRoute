@@ -115,3 +115,16 @@ test("stops without times are moved but not given invented times", () => {
   assert.equal(next[0].scheduled[0].scheduledStart, null);
   assert.equal(next[0].scheduled[1].scheduledStart, "9:00 AM");
 });
+
+test("editing a stop invalidates generated route metadata only on affected days", () => {
+  const days = makeDays().map(day => ({ ...day, routeMeta: { totalTravelMinutes: 30 } }));
+  for (const edit of [removeItem(days, 0, 0), moveItem(days, 0, 0, 1), addBlockAfter(days, 0, 0, { title: "Rest", durationMinutes: 30 })]) {
+    assert.ok(!edit[0].routeMeta);
+    assert.equal(edit[1], days[1]);
+  }
+  const moved = moveItemToDay(days, 0, 0, 1);
+  assert.ok(!moved[0].routeMeta);
+  assert.ok(!moved[1].routeMeta);
+  assert.equal(moved[2], days[2]);
+  assert.equal(days[0].routeMeta.totalTravelMinutes, 30);
+});

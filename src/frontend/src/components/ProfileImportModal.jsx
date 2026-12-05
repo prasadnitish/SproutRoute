@@ -1,5 +1,5 @@
 import ModalSheet from "./ModalSheet.jsx";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "") || "";
 
@@ -24,7 +24,22 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
 
+  const validationRevision = useRef(0);
+
   if (!isOpen) return null;
+
+  function dismiss() {
+    validationRevision.current++;
+    onClose();
+  }
+
+  function editInput(value) {
+    validationRevision.current++;
+    setError(null);
+    setValidation(null);
+    setNormalized(null);
+    setRawText(value);
+  }
 
   const copyPrompt = async () => {
     setError(null);
@@ -38,6 +53,7 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
   };
 
   const handleValidate = async () => {
+    const revision = ++validationRevision.current;
     setError(null);
     setValidation(null);
     try {
@@ -48,6 +64,7 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
       });
       if (!res.ok) throw new Error("We couldn’t validate your profile. Please try again.");
       const data = await res.json();
+      if (revision !== validationRevision.current) return;
       if (typeof data.valid !== "boolean" || (!data.valid && !Array.isArray(data.errors))) {
         throw new Error("We couldn’t validate your profile. Please try again.");
       }
@@ -61,12 +78,13 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
         });
         if (!normRes.ok) throw new Error("We couldn’t import your profile. Please try again.");
         const normData = await normRes.json();
+        if (revision !== validationRevision.current) return;
         if (!normData.normalizedProfile) throw new Error("We couldn’t import your profile. Please try again.");
         setNormalized(normData.normalizedProfile);
         setStep("review");
       }
     } catch (err) {
-      setError(err.message || "Validation failed");
+      if (revision === validationRevision.current) setError(err.message || "Validation failed");
     }
   };
 
@@ -81,7 +99,7 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
   };
 
   return (
-    <ModalSheet onDismiss={onClose} dismissOutside aria-labelledby="profile-import-title"
+    <ModalSheet onDismiss={dismiss} dismissOutside aria-labelledby="profile-import-title"
       className="w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-2xl p-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
@@ -90,7 +108,7 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
             {step === "paste" && "Paste your profile"}
             {step === "review" && "Review your profile"}
           </h2>
-          <button onClick={onClose} className="text-ink-muted hover:text-ink-secondary text-2xl leading-none" aria-label="Close">&times;</button>
+          <button onClick={dismiss} className="text-ink-muted hover:text-ink-secondary text-2xl leading-none" aria-label="Close">&times;</button>
         </div>
 
         {error && <p role="alert" className="mb-3 rounded-xl border border-line bg-conflict-soft p-3 text-sm text-conflict">{error}</p>}
@@ -129,7 +147,7 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
             </label>
             <textarea id="travel-profile-json"
               value={rawText}
-              onChange={(e) => setRawText(e.target.value)}
+              onChange={(e) => editInput(e.target.value)}
               className="w-full h-48 p-3 border-2 border-line rounded-xl font-mono text-sm resize-none focus:border-botanical outline-none"
               placeholder='{"food_preferences": {...}, "travel_style": {...}}'
             />
@@ -139,7 +157,7 @@ export default function ProfileImportModal({ isOpen, onClose, onSaved }) {
               </div>
             )}
             <div className="flex gap-2">
-              <button onClick={() => setStep("prompt")} className="text-ink-muted hover:text-ink-secondary px-4 py-2 cursor-pointer">Back</button>
+              <button onClick={() => { validationRevision.current++; setStep("prompt"); }} className="text-ink-muted hover:text-ink-secondary px-4 py-2 cursor-pointer">Back</button>
               <button
                 onClick={handleValidate}
                 disabled={!rawText.trim()}

@@ -106,3 +106,64 @@ test('creator can stop a link and its owner credential is not in the shared URL'
   await page.getByRole('button', { name: 'Stop sharing' }).click();
   await expect(page.getByRole('status')).toHaveText('Sharing stopped. The old link no longer opens this trip.');
 });
+
+test('a multiweek share stays available until its absolute expiry', async ({ page }) => {
+  const now = new Date('2026-12-01T00:00:00Z');
+  const days = (count: number) => count * 86400000;
+  await page.clock.install({ time: now });
+  await page.route('**/trip/shares/view', route => route.fulfill({
+    json: { snapshot, expiresAt: new Date(+now + days(31)).toISOString() },
+  }));
+  await page.goto('/s#' + token);
+  const save = page.getByRole('button', { name: 'Save trip' });
+  await expect(save).toBeVisible();
+  await page.clock.fastForward(days(24));
+  await expect(save).toBeVisible();
+  await page.clock.fastForward(days(6));
+  await expect(save).toBeVisible();
+  await page.clock.fastForward(days(1));
+  await expect(page.getByRole('alert')).toContainText('expired');
+  await expect(save).toBeHidden();
+});
+
+test('changing the share fragment clears the prior trip while the new link loads', async ({ page }) => {
+  const second = 'c'.repeat(43);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/trip/shares/view', async route => {
+    const isSecond = route.request().headers()['x-trip-share-token'] === second;
+    if (isSecond) await pending;
+    const tripData = isSecond ? { ...snapshot.tripData, trip: { ...snapshot.tripData.trip, destination: 'Seattle' },
+      parsed: { ...snapshot.tripData.parsed, destination: 'Seattle' } } : snapshot.tripData;
+    await route.fulfill({ json: { snapshot: { ...snapshot, tripData }, expiresAt } });
+  });
+  await page.goto('/s#' + token);
+  await expect(page.getByRole('heading', { name: 'Maui, Hawaii' })).toBeVisible();
+  await page.goto('/s#' + second);
+  try {
+    await expect(page.getByRole('button', { name: 'Save trip' })).toBeHidden();
+  } finally { release(); }
+  await expect(page.getByRole('heading', { name: 'Seattle' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Maui, Hawaii' })).toBeVisible();
+});
+
+test('leaving a pending share request cancels it before opening the next trip', async ({ page }) => {
+  const second = 'd'.repeat(43);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/trip/shares/view', async route => {
+    const isFirst = route.request().headers()['x-trip-share-token'] === token;
+    if (isFirst) await pending;
+    await route.fulfill({ json: { snapshot, expiresAt } });
+  });
+  const started = page.waitForRequest(request => request.headers()['x-trip-share-token'] === token);
+  await page.goto('/s#' + token);
+  await started;
+  const cancelled = page.waitForEvent('requestfailed', request => request.headers()['x-trip-share-token'] === token);
+  try {
+    await page.goto('/s#' + second);
+    await expect(page.getByRole('heading', { name: 'Maui, Hawaii' })).toBeVisible();
+    await cancelled;
+  } finally { release(); }
+});

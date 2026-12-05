@@ -203,7 +203,7 @@ function render(root, d) {
   for (const [k, v] of Object.entries(d.modelUsage || {})) {
     mtb.appendChild(mkRow(false, [
       k, v.calls, fmtMs(v.avgLatency),
-      v.errors > 0 ? badgeHTML(v.errors, "r") : "0"
+      errorCount(v.errors)
     ]));
   }
   mt.appendChild(mtb);
@@ -232,7 +232,7 @@ function render(root, d) {
   at.appendChild(mkRow(true, ["Task", "Calls", "Avg Latency", "Errors"]));
   const atb = document.createElement("tbody");
   for (const [k, v] of Object.entries(d.aiByTask || {})) {
-    atb.appendChild(mkRow(false, [k, v.calls, fmtMs(v.avgMs), v.errors > 0 ? badgeHTML(v.errors, "r") : "0"]));
+    atb.appendChild(mkRow(false, [k, v.calls, fmtMs(v.avgMs), errorCount(v.errors)]));
   }
   at.appendChild(atb);
   aSec.appendChild(at);
@@ -368,15 +368,8 @@ function mkRow(isHead, cells, wrapCols) {
   const tag = isHead ? "th" : "td";
   cells.forEach((c, i) => {
     const cell = document.createElement(tag);
-    if (typeof c === "string" && c.includes("badge-")) {
-      // Badge content created via badgeHTML — parse it safely
-      const m = c.match(/^badge:(\w+):(.+)$/);
-      if (m) {
-        const badge = el("span", m[2], "badge badge-" + m[1]);
-        cell.appendChild(badge);
-      } else {
-        cell.textContent = c;
-      }
+    if (c instanceof HTMLElement) {
+      cell.appendChild(c);
     } else {
       cell.textContent = String(c != null ? c : "");
     }
@@ -386,7 +379,9 @@ function mkRow(isHead, cells, wrapCols) {
   });
   return tr;
 }
-function badgeHTML(val, type) { return "badge:" + type + ":" + val; }
+function errorCount(count) {
+  return count > 0 ? el("span", String(count), "badge badge-r") : "0";
+}
 function fmtMs(ms) { if (!ms && ms !== 0) return "-"; if (ms < 1000) return ms + "ms"; return (ms/1000).toFixed(1) + "s"; }
 function fmtK(n) { if (!n) return "0"; if (n < 1000) return String(n); if (n < 1000000) return (n/1000).toFixed(1) + "K"; return (n/1000000).toFixed(2) + "M"; }
 function ago(ts) { if (!ts) return "?"; const d = Date.now() - new Date(ts).getTime(); if (d<60000) return Math.round(d/1000)+"s ago"; if (d<3600000) return Math.round(d/60000)+"m ago"; return Math.round(d/3600000)+"h ago"; }

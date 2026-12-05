@@ -1,5 +1,5 @@
 import { formatDuration } from "../../utils/formatDuration.js";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import DayTabs from "../DayTabs";
 import LoadingEngagement from "../LoadingEngagement";
 import { Icon, weatherIconName, categoryIconName } from "../Icon.jsx";
@@ -10,13 +10,26 @@ const BLOCK_LENGTHS = [30, 60, 90, 120];
 // The edit menu for one stop: move it, move it to another day, add your own block after it, or remove it.
 function StopEditMenu({ name, dayTabs, activeDay, canEarlier, canLater, onAction, onClose }) {
   const [pickingDay, setPickingDay] = useState(false);
+  const menu = useRef(null);
+  useEffect(() => {
+    menu.current?.querySelector("button:enabled")?.focus();
+  }, [pickingDay]);
+
   const itemClass =
     "w-full text-left px-3 py-2 text-[13px] text-gray-800 hover:bg-meadow-50 disabled:text-gray-300 disabled:hover:bg-transparent inline-flex items-center gap-2";
   return (
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} aria-hidden="true" />
       <div
+        ref={menu}
         role="menu"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        }}
         aria-label={`Edit ${name}`}
         className="absolute right-0 top-9 z-40 w-52 rounded-xl border border-gray-200 bg-white py-1"
       >
@@ -339,6 +352,7 @@ export default function ItineraryTile({
 }) {
   const [activeDay, setActiveDay] = useState(initialDay);
   const [menuFor, setMenuFor] = useState(null);
+  const menuTrigger = useRef(null);
   const [blockAfter, setBlockAfter] = useState(null);
   const [editStatus, setEditStatus] = useState("");
   const [editRefused, setEditRefused] = useState("");
@@ -555,7 +569,10 @@ export default function ItineraryTile({
                   {canEdit && (
                     <button
                       type="button"
-                      onClick={() => setMenuFor(menuFor === i ? null : i)}
+                      onClick={(event) => {
+                        menuTrigger.current = event.currentTarget;
+                        setMenuFor(menuFor === i ? null : i);
+                      }}
                       aria-haspopup="menu"
                       aria-expanded={menuFor === i}
                       aria-label={`Edit ${stopName}`}
@@ -572,7 +589,10 @@ export default function ItineraryTile({
                       canEarlier={canMoveItem(days, activeDay, i, -1)}
                       canLater={canMoveItem(days, activeDay, i, 1)}
                       onAction={(action, value) => applyEdit(action, i, value)}
-                      onClose={() => setMenuFor(null)}
+                      onClose={() => {
+                        setMenuFor(null);
+                        menuTrigger.current?.focus();
+                      }}
                     />
                   )}
                 </div>

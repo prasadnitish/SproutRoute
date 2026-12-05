@@ -112,7 +112,7 @@ export interface PetEntryRequirements {
 // ── Pet Travel Check Endpoint ────────────────────────────────────────────────
 
 /** Travel mode — fly triggers airline rules, drive skips them */
-export type TravelMode = "fly" | "drive";
+export type TravelMode = "fly" | "drive" | "train" | "unknown";
 
 /** POST /api/v1/safety/pet-travel-check request */
 export interface PetTravelCheckRequest extends V1RequestBase {
@@ -120,11 +120,12 @@ export interface PetTravelCheckRequest extends V1RequestBase {
   destination: string;
   countryCode: string;
   travelMode: TravelMode;
+  startDate?: string;
 }
 
 /** POST /api/v1/safety/pet-travel-check response — success */
 export interface PetTravelCheckResponse {
-  /** Per-pet airline eligibility (null when travelMode === "drive") */
+  /** Per-pet airline eligibility (null unless travelMode === "fly") */
   airlineGuidance: PetAirlineGuidance[] | null;
   /** Country entry requirements (null when country not in database) */
   entryRequirements: PetEntryRequirements | null;

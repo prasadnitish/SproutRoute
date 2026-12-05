@@ -42,7 +42,7 @@ function PlannerApp() {
   const [sessionEnded, setSessionEnded] = useState(false);
   const trip = useTrip(owner);
   const onOwnerExit = useCallback(() => {
-    trip.goBack();
+    trip.goBack({ endSession: true });
     setOwner(undefined);
     setSessionEnded(true);
   }, [trip.goBack]);

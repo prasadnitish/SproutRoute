@@ -76,22 +76,31 @@ export default function InputScreen({ onSubmit, savedProfile, geo, owner }) {
     setTags((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  // Only remove text inserted by the chip. A traveler can type the same words independently.
+  const insertedVibe = useRef("");
   const pickVibe = (vibe) => {
-    setActiveVibe((prev) => (prev === vibe.key ? null : vibe.key));
-    // Also hint the textarea so an empty prompt isn't a dead end
-    setText((prev) => {
-      const label = vibe.label.toLowerCase();
-      if (prev.toLowerCase().includes(label)) return prev;
-      return prev.trim() ? `${prev.trim()} — ${label}` : label;
-    });
+    const previous = insertedVibe.current;
+    const base = previous ? text.replace(previous, "") : text;
+    const next = activeVibe === vibe.key ? null : vibe.key;
+    const label = vibe.label.toLowerCase();
+    const addition = next && !base.toLowerCase().includes(label)
+      ? (base.trim() ? " — " : "") + label
+      : "";
+    insertedVibe.current = addition;
+    setActiveVibe(next);
+    setText(base + addition);
     analytics.vibeChipClicked(vibe.label);
   };
 
-  const submit = (rawText) => {
+  const submit = (rawText, includeSelections = true) => {
     const base = (rawText ?? text).trim();
     if (!base) return;
     try { if (owner !== undefined) sessionStorage.setItem(plannerKey(SESSION_KEY, owner), base); } catch { /* quota */ }
 
+    if (!includeSelections) {
+      onSubmit({ text: base, savedProfile });
+      return;
+    }
     const extras = [];
     const activeVibeObj = VIBES.find((v) => v.key === activeVibe);
     if (activeVibeObj && !base.toLowerCase().includes(activeVibeObj.label.toLowerCase())) {
@@ -116,12 +125,12 @@ export default function InputScreen({ onSubmit, savedProfile, geo, owner }) {
   };
 
   const rerunRecent = (entry) => {
-    const prompt = entry.destination
-      ? `Trip to ${entry.destination}${entry.startDate ? ` starting ${entry.startDate}` : ""}`
-      : "";
+    const dates = [entry.startDate && `starting ${entry.startDate}`, entry.endDate && `ending ${entry.endDate}`]
+      .filter(Boolean).join(" ");
+    const prompt = entry.prompt || (entry.destination && `Trip to ${entry.destination} ${dates}`.trim());
     if (!prompt) return;
     setText(prompt);
-    submit(prompt);
+    submit(prompt, false);
   };
 
   const handleKeyDown = (e) => {
@@ -134,7 +143,7 @@ export default function InputScreen({ onSubmit, savedProfile, geo, owner }) {
   // Build a context summary for the chip row above the textarea
   const contextChips = [];
   const activeVibeObj = VIBES.find((v) => v.key === activeVibe);
-  if (activeVibeObj) contextChips.push({ key: `vibe:${activeVibe}`, label: activeVibeObj.label, icon: activeVibeObj.icon, onRemove: () => setActiveVibe(null) });
+  if (activeVibeObj) contextChips.push({ key: `vibe:${activeVibe}`, label: activeVibeObj.label, icon: activeVibeObj.icon, onRemove: () => pickVibe(activeVibeObj) });
   TRAVELER_TAGS.forEach((t) => {
     if (tags[t.key]) contextChips.push({ key: `tag:${t.key}`, label: t.label, icon: t.icon, onRemove: () => toggleTag(t.key) });
   });
@@ -197,7 +206,10 @@ export default function InputScreen({ onSubmit, savedProfile, geo, owner }) {
               ref={textareaRef}
               aria-label="Describe your family trip"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                if (!e.target.value.includes(insertedVibe.current)) insertedVibe.current = "";
+                setText(e.target.value);
+              }}
               onKeyDown={handleKeyDown}
               className="min-h-[82px] resize-none w-full outline-none text-[15px] sm:text-[16px] font-body text-[#102018] placeholder:text-[#5C6E63] leading-relaxed"
               placeholder="e.g. Rainy weekend in Seattle with a 3-year-old and our golden retriever"

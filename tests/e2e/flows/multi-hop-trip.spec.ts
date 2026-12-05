@@ -1,5 +1,6 @@
+import { MOCK_PARSED_INPUT, MOCK_TRIP_PLAN } from "../fixtures/trip-data";
 import { test, expect } from "@playwright/test";
-import { mockAllApis } from "../fixtures/mock-api";
+import { buildSSEBody, goToResults, mockAllApis, overrideSSE } from "../fixtures/mock-api";
 
 const routePlan = {
   tripShape: "multi_stop",
@@ -553,3 +554,67 @@ for (const routeCase of popularRouteCases) {
     }
   });
 }
+
+test("safety requests and displayed advice follow each visited stop", async ({ page }) => {
+  await mockAllApis(page);
+  await page.route("**/api/v1/trip/parse-input", route => route.fulfill({ json: {
+    destination: "Europe multi-city trip", tripShape: "multi_stop", stops: routePlan.stops,
+    adults: 2, childrenAges: [4], childrenAgesAreStated: true, pets: [{ type: "dog" }],
+    startDate: "2026-06-01", endDate: "2026-06-05",
+  } }));
+  await page.route("**/api/v1/trip/stream", route => route.fulfill({
+    contentType: "text/event-stream",
+    // The preliminary route precedes geocoding. Its stops can lack countries.
+    body: routeSseBody().replace(/^event: route\ndata: (.*)$/m, (_, raw) => {
+      const initial = JSON.parse(raw);
+      initial.routePlan.stops.forEach(stop => { stop.countryCode = null; });
+      return "event: route\ndata: " + JSON.stringify(initial);
+    }),
+  }));
+  const requests = new Map<string, any[]>();
+  for (const endpoint of ["travel-tips", "pet-travel-check", "car-seat-check"]) {
+    requests.set(endpoint, []);
+    await page.route("**/safety/" + endpoint, route => {
+      const payload = route.request().postDataJSON();
+      requests.get(endpoint)!.push(payload);
+      return route.fulfill({ json: {
+        localTips: ["Pet fixture " + payload.countryCode], healthTips: ["Health fixture " + payload.countryCode],
+      } });
+    });
+  }
+  await page.goto("/");
+  await page.locator("textarea").fill("Amsterdam and Berlin with our dog and four-year-old");
+  await page.getByRole("button", { name: /plan it/i }).click();
+  await page.getByRole("button", { name: /continue/i }).click();
+  await page.getByRole("tab", { name: /Safety/i }).click();
+  for (const [endpoint, payloads] of requests) {
+    await expect.poll(() => payloads.map(p => [p.destination, p.countryCode]).sort(), { message: endpoint })
+      .toEqual([["Amsterdam", "NL"], ["Berlin", "DE"]]);
+  }
+  expect(requests.get("pet-travel-check")!.map(p => p.travelMode)).toEqual(["unknown", "train"]);
+  expect(requests.get("car-seat-check")!.map(p => p.tripDate)).toEqual(["2026-06-01", "2026-06-03"]);
+  const selector = page.getByRole("combobox", { name: "Safety destination" });
+  await expect(page.getByText("Pet fixture NL", { exact: true })).toBeVisible();
+  await selector.selectOption("berlin");
+  await expect(page.getByText("Pet fixture DE", { exact: true })).toBeVisible();
+  await expect(page.getByText("Health fixture DE", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pet fixture NL", { exact: true })).toHaveCount(0);
+});
+
+test("unresolved single destination with children and a pet shows unavailable guidance", async ({page}) => {
+  await mockAllApis(page);
+  const safetyRequests: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/safety/")) safetyRequests.push(request.url());
+  });
+  await page.route("**/api/v1/trip/parse-input", route => route.fulfill({json: {
+    ...MOCK_PARSED_INPUT, pets: [{type: "dog"}], childrenAgesAreStated: true,
+  }}));
+  await overrideSSE(page, {body: buildSSEBody({trip: {...MOCK_TRIP_PLAN.trip, countryCode: null}})});
+  await goToResults(page);
+  await page.getByRole("tab", { name: /Safety/i }).click();
+  await expect(page.getByText("Destination safety guidance is unavailable.")).toBeVisible();
+  await expect(page.getByText("Pet travel guidance is unavailable for this destination.")).toBeVisible();
+  await expect(page.getByText("Car seat guidance is unavailable for this destination.")).toBeVisible();
+  expect(safetyRequests).toEqual([]);
+});

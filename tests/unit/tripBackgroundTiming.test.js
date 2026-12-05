@@ -11,7 +11,7 @@ test('packing and safety start before the full itinerary finishes',async()=>{
  parseInput:async()=>({destination:'Tokyo',startDate:'2026-12-01',endDate:'2026-12-03',childrenAges:[]}),
  prefetchRouteAttractions:async()=>({}),generatePackingList:async()=>{events.push('packing');return{categories:[]}},getTravelSafety:async()=>{events.push('safety');return{}},petTravelCheck:async()=>({}),getCarSeatGuidance:async()=>({}),
  streamTripPlan:async(data,onEvent)=>{onEvent({type:'destination',data:{countryCode:'JP'}});events.push('itinerary-finished');return{trip:{countryCode:'JP'}}},
- window:{history:{pushState:()=>{}}}
+ window:{history:{pushState:()=>{},replaceState:()=>{}}}
  };
  const hook=new Function(...Object.keys(mocks),`${source};return useTrip();`)(...Object.values(mocks));
  await hook.submitTrip('synthetic Tokyo trip');

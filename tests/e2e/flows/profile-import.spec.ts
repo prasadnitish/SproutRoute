@@ -96,3 +96,33 @@ test.describe("Profile Import Flow", () => {
     }
   });
 });
+
+for (const stage of ['validate', 'normalize']) {
+  test('edits invalidate pending profile ' + stage, async ({ page }) => {
+    await mockAllApis(page);
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/profile/import/*', async route => {
+      const input = route.request().postDataJSON().rawText;
+      const endpoint = route.request().url().split('/').pop();
+      if (endpoint === stage && input === 'old') await pending;
+      await route.fulfill({ json: endpoint === 'validate' ? { valid: true } : { normalizedProfile: { profileSummary: input } } });
+    });
+    await page.goto('/?noSplash=1');
+    await page.getByRole('button', { name: 'Import profile' }).click();
+    await page.getByRole('button', { name: 'I have JSON ready' }).click();
+    const input = page.getByLabel('Travel profile JSON');
+    await input.fill('old');
+    const request = page.waitForRequest('**/profile/import/' + stage);
+    await page.getByRole('button', { name: 'Validate & import' }).click();
+    await request;
+    await input.fill('new');
+    const completed = page.waitForResponse('**/profile/import/' + stage);
+    release();
+    await completed;
+    // Allow the browser to process the completed response before checking the editor.
+    await expect(page.getByRole('heading', { name: 'Review your profile' })).not.toBeVisible();
+    await page.getByRole('button', { name: 'Validate & import' }).click({ timeout: 2000 });
+    await expect(page.getByText('new', { exact: true })).toBeVisible();
+  });
+}
