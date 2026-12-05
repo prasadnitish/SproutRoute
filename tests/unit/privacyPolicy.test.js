@@ -58,7 +58,8 @@ test("support page provides contact and required public policy links", () => {
   const html = publicPage("support.html");
 
   assert.match(html, /Support/i);
-  assert.match(html, /nitish\.prasad@gmail\.com/i);
+  assert.match(html, /support@sproutroute\.app/);
+  assert.match(html, /privacy@sproutroute\.app/);
   assert.match(html, /privacy\.html/i);
   assert.match(html, /terms\.html/i);
   assert.match(html, /privacy-choices\.html/i);
@@ -134,4 +135,9 @@ test("NIT-29 disclosures cover Google sign-in, location, rights, and core terms"
   assert.match(terms, /US\$50/);
   assert.match(terms, /affiliate links/i);
   assert.match(choices, /On the website, sign in, open My account, and choose Delete account/);
+  assert.match(policy, /operated by Nitish Prasad/);
+  assert.match(terms, /operated by Nitish Prasad/);
+  for (const page of ["privacy.html", "terms.html", "privacy-choices.html", "support.html"]) {
+    assert.doesNotMatch(publicPage(page), /@gmail\.com/, page);
+  }
 });
