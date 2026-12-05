@@ -117,3 +117,21 @@ test("V3 account disclosures explain sign-in, account saves, and connector acces
   assert.match(policy, /saved trips and places/i);
   assert.match(publicPage("privacy-choices.html"), /Apple.*authoriz/i);
 });
+
+test("NIT-29 disclosures cover Google sign-in, location, rights, and core terms", () => {
+  const policy = publicPage("privacy.html");
+  const terms = publicPage("terms.html");
+  const choices = publicPage("privacy-choices.html");
+
+  for (const html of [policy, terms, choices]) assert.match(html, /Google/);
+  assert.match(policy, /Nominatim/);
+  assert.match(policy, /coordinates are not sent to AI providers/i);
+  assert.match(policy, /45 days/);
+  assert.match(policy, /authorized agent/i);
+  assert.match(terms, /at least 18 years old/i);
+  assert.match(terms, /Suspension and termination/);
+  assert.match(terms, /Copyright complaints/);
+  assert.match(terms, /US\$50/);
+  assert.match(terms, /affiliate links/i);
+  assert.match(choices, /On the website, sign in, open My account, and choose Delete account/);
+});
