@@ -147,9 +147,9 @@ test("browser milestones are labelled web and can include the wait on the ages q
   const tracer = createTracer();
   tracer.recordClient({
     journey_id: "e".repeat(32),
-    events: [{ name: "submitted", ms: 0 }, { name: "parsed", ms: 3000 }, { name: "ages_asked", ms: 3001 }, { name: "ages_answered", ms: 20000 }, { name: "stream_done", ms: 60000 }],
+    events: [{ name: "submitted", ms: 0 }, { name: "parse_dispatched", ms: 100 }, { name: "parsed", ms: 3000 }, { name: "ages_asked", ms: 3001 }, { name: "ages_answered", ms: 20000 }, { name: "stream_done", ms: 60000 }],
   });
   const [trace] = tracer.snapshot();
   assert.equal(trace.meta.client, "web");
-  assert.deepEqual(trace.spans.map((s) => s.label), ["browser.submitted", "browser.parsed", "browser.ages_asked", "browser.ages_answered", "browser.stream_done"]);
+  assert.deepEqual(trace.spans.map((s) => s.label), ["browser.submitted", "browser.parse_dispatched", "browser.parsed", "browser.ages_asked", "browser.ages_answered", "browser.stream_done"]);
 });

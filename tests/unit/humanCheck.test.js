@@ -165,11 +165,11 @@ test("with the check off, nobody holds a pass", () => {
 test("GET config tells the page whether to run the check and with which site key", () => {
   const on = mockRes();
   routes(setup().hc)["GET /api/v1/human/config"]({}, on);
-  assert.deepEqual(on.body, { enabled: true, siteKey: KEYS.TURNSTILE_SITE_KEY });
+  assert.deepEqual(on.body, { enabled: true, required: false, siteKey: KEYS.TURNSTILE_SITE_KEY });
   assert.equal(on.headers["cache-control"], "no-store");
   const off = mockRes();
   routes(setup({ env: {} }).hc)["GET /api/v1/human/config"]({}, off);
-  assert.deepEqual(off.body, { enabled: false, siteKey: null });
+  assert.deepEqual(off.body, { enabled: false, required: false, siteKey: null });
 });
 
 test("POST verify with a good token sets an HttpOnly, Strict, /api-only pass cookie", async () => {

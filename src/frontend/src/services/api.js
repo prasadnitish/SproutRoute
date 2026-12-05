@@ -107,13 +107,14 @@ async function fetchWithRetry(url, options = {}, config = {}) {
   if (!isMeteredUrl(url)) return fetchWithBackoff(url, options, config);
   // AI routes: carry the human-check pass, and if the server asks for the check again, do it and retry once.
   await ensureHumanPass(API_BASE_URL);
+  if (url.endsWith("/api/v1/trip/parse-input")) markJourney(options.signal, "parse_dispatched");
   const withPass = { ...options, credentials: "include" };
   try {
     return await fetchWithBackoff(url, withPass, config);
   } catch (err) {
     if (err.code !== "HUMAN_CHECK_REQUIRED") throw err;
     clearHumanPass(API_BASE_URL);
-    await ensureHumanPass(API_BASE_URL);
+    await ensureHumanPass(API_BASE_URL, { required: true });
     return fetchWithBackoff(url, withPass, config);
   }
 }
@@ -370,7 +371,7 @@ export async function streamTripPlan(tripData, onEvent, signal) {
     let response = await request();
     if (response.status === 403 && (await response.clone().json().catch(() => null))?.code === "HUMAN_CHECK_REQUIRED") {
       clearHumanPass(API_BASE_URL);
-      await ensureHumanPass(API_BASE_URL);
+      await ensureHumanPass(API_BASE_URL, { required: true });
       response = await request();
     }
 

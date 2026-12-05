@@ -236,6 +236,7 @@ export function createTracer({
   function recordClient(body) {
     const allowed = new Set([
       "submitted",
+      "parse_dispatched",
       "parsed",
       "ages_asked",
       "ages_answered",

@@ -102,3 +102,24 @@ test("a refused token gives no pass and does not throw", async () => {
   await c.ensure();
   assert.equal(solved.length, 2);
 });
+
+test("optional verification runs once alongside planning, and a required retry joins it", { timeout: 1500 }, async () => {
+  const server = fakeServer({ config: { enabled: true, required: false, siteKey: "site-key" } });
+  let complete;
+  let attempts = 0;
+  const { c } = client({ server, solve: () => {
+    attempts++;
+    return new Promise(resolve => { complete = resolve; });
+  } });
+  await Promise.all([c.ensure(), c.ensure()]);
+  assert.equal(attempts, 1);
+  let done = false;
+  const required = c.ensure({ required: true }).then(() => { done = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(done, false);
+  complete("widget-token");
+  await required;
+  await c.ensure();
+  assert.equal(attempts, 1);
+  assert.equal(server.calls.filter(call => call.url.endsWith("/verify")).length, 1);
+});

@@ -94,7 +94,7 @@ export function createHumanCheck({
   function mountRoutes(app, { limiter }) {
     app.get("/api/v1/human/config", (req, res) => {
       res.set("Cache-Control", "no-store");
-      res.json({ enabled: config.enabled, siteKey: config.enabled ? config.siteKey : null });
+      res.json({ enabled: config.enabled, required: config.required, siteKey: config.enabled ? config.siteKey : null });
     });
 
     app.post("/api/v1/human/verify", limiter, async (req, res) => {

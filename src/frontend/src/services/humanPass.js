@@ -24,22 +24,20 @@ export function isMeteredUrl(url) {
 
 export function createHumanPassClient({ base = "", fetchFn, solve, now = Date.now }) {
   let validUntil = 0;
-  let config = null;
+  let configRequest = null;
   let pending = null;
 
-  async function obtain() {
+  async function readConfig() {
+    const response = await fetchFn(`${base}/api/v1/human/config`, {
+      credentials: "include",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) throw new Error(`config ${response.status}`);
+    return response.json();
+  }
+
+  async function obtain(config) {
     try {
-      if (!config) {
-        const res = await fetchFn(`${base}/api/v1/human/config`, { credentials: "include" });
-        if (!res.ok) throw new Error(`config ${res.status}`);
-        config = await res.json();
-      }
-      if (!config.enabled) {
-        // Off on the server: ask again later in case it is turned on.
-        config = null;
-        validUntil = now() + RECHECK_CONFIG_MS;
-        return;
-      }
       const token = await solve(config.siteKey);
       const res = await fetchFn(`${base}/api/v1/human/verify`, {
         method: "POST",
@@ -56,10 +54,26 @@ export function createHumanPassClient({ base = "", fetchFn, solve, now = Date.no
   }
 
   return {
-    ensure() {
-      if (now() < validUntil) return Promise.resolve();
-      if (!pending) pending = obtain().finally(() => { pending = null; });
-      return pending;
+    async ensure({ required = false } = {}) {
+      if (now() < validUntil) return;
+      let config;
+      try {
+        configRequest ??= readConfig();
+        config = await configRequest;
+      } catch {
+        configRequest = null;
+        validUntil = now() + RETRY_AFTER_FAILURE_MS;
+        return;
+      }
+      if (!config.enabled) {
+        configRequest = null;
+        validUntil = now() + RECHECK_CONFIG_MS;
+        return;
+      }
+      pending ??= obtain(config).finally(() => { pending = null; });
+      // Older servers omit required. Preserve blocking verification for those
+      // servers and whenever the request was explicitly challenged.
+      if (required || config.required !== false) await pending;
     },
     clear() {
       validUntil = 0;
@@ -129,8 +143,8 @@ function clientFor(base) {
 }
 
 /** Get a pass if the server wants one and this tab has none. Resolves either way. */
-export function ensureHumanPass(base = "") {
-  return typeof window === "undefined" ? Promise.resolve() : clientFor(base).ensure();
+export function ensureHumanPass(base = "", options) {
+  return typeof window === "undefined" ? Promise.resolve() : clientFor(base).ensure(options);
 }
 
 export function clearHumanPass(base = "") {

@@ -32,7 +32,7 @@ const post = (url, body, headers = {}) => fetch(url, { method: "POST", headers: 
 test("the page learns the site key, and an AI route refuses a request without a pass", async () => {
   await withApp(async (base) => {
     const config = await fetch(`${base}/api/v1/human/config`);
-    assert.deepEqual(await config.json(), { enabled: true, siteKey: KEYS.TURNSTILE_SITE_KEY });
+    assert.deepEqual(await config.json(), { enabled: true, required: true, siteKey: KEYS.TURNSTILE_SITE_KEY });
 
     const refused = await post(`${base}/api/v1/trip/parse-input`, { text: "beach weekend" });
     assert.equal(refused.status, 403);
