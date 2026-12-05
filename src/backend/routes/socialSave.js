@@ -104,7 +104,16 @@ export function mountSocialSave(
       return res
         .status(503)
         .json({ message: "Account sign-in is unavailable." });
-    res.json({ url, key });
+    // Google and Apple stay hidden on web until the owner finishes each
+    // provider's web OAuth setup in Supabase and lists it here.
+    const providers = ["google", "apple"].filter((name) =>
+      (process.env.AUTH_WEB_PROVIDERS || "")
+        .toLowerCase()
+        .split(",")
+        .map((item) => item.trim())
+        .includes(name),
+    );
+    res.json({ url, key, providers });
   });
   app.use(
     root,

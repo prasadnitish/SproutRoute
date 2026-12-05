@@ -1,5 +1,11 @@
 let client;
 let pendingClient;
+let webProviders = [];
+
+// OAuth providers whose web sign-in is set up; empty until the client loads.
+export function accountProviders() {
+  return webProviders;
+}
 
 export async function getAccountClient() {
   if (client) return client;
@@ -8,7 +14,8 @@ export async function getAccountClient() {
       cache: "no-store",
     });
     if (!response.ok) throw new Error("Sign-in is temporarily unavailable.");
-    const { url, key } = await response.json();
+    const { url, key, providers } = await response.json();
+    webProviders = Array.isArray(providers) ? providers : [];
     const { createClient } = await import("@supabase/supabase-js");
     client = createClient(url, key, { auth: { flowType: "pkce" } });
     return client;

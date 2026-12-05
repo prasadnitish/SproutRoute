@@ -7,6 +7,7 @@ import {
   listAccountTrips,
   saveAccountTrip,
   undoAccountTripSave,
+  accountProviders,
 } from "../services/account.js";
 import {
   accountTripDraft,
@@ -25,7 +26,6 @@ const primaryButton =
 const input =
   "block w-full rounded-xl border border-line-strong bg-white p-2.5 text-ink focus:outline-2 focus:outline-botanical";
 const title = "text-lg font-display font-bold text-ink";
-const providers = ["google", "apple"];
 const providerName = (provider) =>
   provider[0].toUpperCase() + provider.slice(1);
 
@@ -79,6 +79,7 @@ export default function AccountPanel({
   const [generation, setGeneration] = useState(0);
   const dialog = useRef(null);
   const newId = useRef(null);
+  const providers = client ? accountProviders() : [];
   const user = session?.user;
   const accountId = user?.is_anonymous ? null : user?.id;
   const redirectTo =
