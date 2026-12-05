@@ -92,7 +92,10 @@ async function extractGroundedPlaces(text, model) {
       continue;
     const evidence = quote(row.evidence);
     if (!evidence.toLowerCase().includes(row.name.toLowerCase())) continue;
-    const destination = quote(row.destination).slice(0, 180);
+    // A handle such as @balboapark is not a destination; the review screen asks for one.
+    const destination = /^@/.test(quote(row.destination).trim())
+      ? ""
+      : quote(row.destination).slice(0, 180);
     const key = JSON.stringify([
       row.name.toLowerCase(),
       destination.toLowerCase(),
