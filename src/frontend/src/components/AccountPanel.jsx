@@ -22,6 +22,7 @@ import { familyFromTrip, withFamily } from "../utils/familyProfile.js";
 import AccountDeletion, {
   getAppleRevocationProof,
 } from "./AccountDeletion.jsx";
+import ProviderButton from "./ProviderButton.jsx";
 
 // Read once per page load: the confirmation after deleting an account.
 const deletedOnLoad = takeAccountDeleted();
@@ -64,6 +65,8 @@ export default function AccountPanel({
   const [open, setOpen] = useState(initiallyOpen || Boolean(deleted));
   const [client, setClient] = useState(null);
   const [session, setSession] = useState(null);
+  // False until the sign-in client reports the stored session, so a signed-in visitor never sees "Sign in" flash.
+  const [authChecked, setAuthChecked] = useState(false);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -97,6 +100,7 @@ export default function AccountPanel({
   const providers = client ? accountProviders() : [];
   const user = session?.user;
   const accountId = user?.is_anonymous ? null : user?.id;
+  const signedIn = Boolean(accountId) || (storedAuth && !authChecked && !accountError);
   const redirectTo =
     window.location.pathname === "/oauth/consent"
       ? window.location.origin +
@@ -154,6 +158,7 @@ export default function AccountPanel({
       }
       previousAccount.current = nextId || null;
       setSession(next);
+      setAuthChecked(true);
       onOwnerChange?.(nextId || null);
     });
     return () => subscription.unsubscribe();
@@ -308,7 +313,7 @@ export default function AccountPanel({
         onPointerEnter={() => getAccountClient().catch(() => {})}
         onFocus={() => getAccountClient().catch(() => {})}
       >
-        {tripData ? saveLabels(savedIds, tripId || newId.current).header : "My account"}
+        {tripData ? saveLabels(savedIds, tripId || newId.current).header : signedIn ? "My account" : "Sign in"}
       </button>
       {open && (
         <dialog
@@ -368,6 +373,19 @@ export default function AccountPanel({
             !accountError && <p role="status">Connecting to your account…</p>
           ) : !accountId ? (
             <div className="mt-4 space-y-3">
+              {providers.map((p) => (
+                <ProviderButton
+                  key={p}
+                  provider={p}
+                  disabled={busy}
+                  onClick={() => run(() => providerSignIn(p))}
+                />
+              ))}
+              {providers.length > 0 && (
+                <p className="flex items-center gap-3 text-sm text-ink-muted before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+                  or use your email
+                </p>
+              )}
               <form
                 className="space-y-2"
                 onSubmit={(e) => {
@@ -440,16 +458,6 @@ export default function AccountPanel({
                   </button>
                 )}
               </form>
-              {providers.map((p) => (
-                <button
-                  key={p}
-                  className={button + " block w-full"}
-                  disabled={busy}
-                  onClick={() => run(() => providerSignIn(p))}
-                >
-                  Continue with {providerName(p)}
-                </button>
-              ))}
             </div>
           ) : (
             <div key={accountId} className="mt-3 space-y-5">
@@ -563,21 +571,24 @@ export default function AccountPanel({
                     .map((i) => providerName(i.provider))
                     .join(", ") || "Signed in"}
                 </p>
+                {providers.some((p) => !user.identities?.some((i) => i.provider === p)) && (
+                  <div className="mt-2 space-y-2">
+                    <p className="text-sm text-ink-secondary">Add another way to sign in to this account:</p>
+                    {providers
+                      .filter(
+                        (p) => !user.identities?.some((i) => i.provider === p),
+                      )
+                      .map((p) => (
+                        <ProviderButton
+                          key={p}
+                          provider={p}
+                          disabled={busy}
+                          onClick={() => run(() => providerSignIn(p))}
+                        />
+                      ))}
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap gap-2">
-                {providers
-                  .filter(
-                    (p) => !user.identities?.some((i) => i.provider === p),
-                  )
-                  .map((p) => (
-                    <button
-                      key={p}
-                      className={button}
-                      disabled={busy}
-                      onClick={() => run(() => providerSignIn(p))}
-                    >
-                      Connect {providerName(p)}
-                    </button>
-                  ))}
                 <button className={button} onClick={() => setMerge(!merge)}>
                   Merge an existing account
                 </button>
