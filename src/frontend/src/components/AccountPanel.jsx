@@ -14,10 +14,15 @@ import {
   clearTripDraft,
   readTripDraft,
   stageTripDraft,
+  markAccountDeleted,
+  takeAccountDeleted,
 } from "../utils/accountTrip.js";
 import AccountDeletion, {
   getAppleRevocationProof,
 } from "./AccountDeletion.jsx";
+
+// Read once per page load: the confirmation after deleting an account.
+const deletedOnLoad = takeAccountDeleted();
 
 const button =
   "min-h-11 min-w-11 rounded-xl border border-line-strong bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-ink hover:bg-tonal disabled:opacity-50 whitespace-nowrap transition active:scale-[0.97]";
@@ -53,7 +58,8 @@ export default function AccountPanel({
   const [pendingProfile, setPendingProfile] = useState(null);
   const [accountError, setAccountError] = useState(false);
   const [storedAuth, setStoredAuth] = useState(hasAuthStorage);
-  const [open, setOpen] = useState(initiallyOpen);
+  const deleted = deletedOnLoad;
+  const [open, setOpen] = useState(initiallyOpen || deleted);
   const [client, setClient] = useState(null);
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState("");
@@ -61,6 +67,8 @@ export default function AccountPanel({
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(() => {
+    if (deleted)
+      return "Your account is deleted. Its saved trips, family profiles and Social Save library are gone.";
     if (window.location.pathname !== "/account") return "";
     const callback = new URLSearchParams(window.location.hash.slice(1));
     const query = new URLSearchParams(window.location.search);
@@ -564,6 +572,7 @@ export default function AccountPanel({
                 client={client}
                 user={user}
                 onDeleted={() => {
+                  markAccountDeleted();
                   clearPending();
                   setSession(null);
                   setRows([]);

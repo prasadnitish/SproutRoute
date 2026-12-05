@@ -119,3 +119,19 @@ export function shareHandoff(fragment) {
   const match = /^#(mcp=)?([A-Za-z0-9_-]{43})$/.exec(fragment);
   return match ? { token: match[2], mcp: Boolean(match[1]) } : null;
 }
+
+// Deleting an account signs out, which reloads the page. This carries the
+// confirmation across that reload, once.
+const deletedKey = "sprout:accountDeleted";
+export function markAccountDeleted(storage = sessionStorage) {
+  try { storage.setItem(deletedKey, "1"); } catch { /* storage unavailable */ }
+}
+export function takeAccountDeleted(storage = sessionStorage) {
+  try {
+    const deleted = storage.getItem(deletedKey) === "1";
+    storage.removeItem(deletedKey);
+    return deleted;
+  } catch {
+    return false;
+  }
+}

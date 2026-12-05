@@ -104,3 +104,17 @@ test("a private account save keeps the family, stop prose, notes, tips and safet
   assert.deepEqual(tripData.petSafetyData, full.petSafetyData);
   assert.doesNotMatch(JSON.stringify(tripData), /Precise|latitude|"private"/);
 });
+
+test("a deleted account is confirmed once, on the next page load", async () => {
+  const { markAccountDeleted, takeAccountDeleted } = await import("../../src/frontend/src/utils/accountTrip.js");
+  const values = new Map();
+  const store = {
+    setItem: (k, v) => values.set(k, v),
+    getItem: (k) => values.get(k) ?? null,
+    removeItem: (k) => values.delete(k),
+  };
+  assert.equal(takeAccountDeleted(store), false);
+  markAccountDeleted(store);
+  assert.equal(takeAccountDeleted(store), true);
+  assert.equal(takeAccountDeleted(store), false);
+});
