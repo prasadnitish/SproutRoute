@@ -82,3 +82,16 @@ test("exporting the same plan twice gives the same event ids, so calendars updat
     uids(buildIcs({ days, destination: "San Diego", now: new Date("2026-11-15T08:00:00Z") })),
   );
 });
+
+test("route trips locate each stop in its own city, not the whole route", () => {
+  const ics = buildIcs({
+    destination: "Seattle, Washington to Vancouver, British Columbia",
+    days: [
+      { date: "2027-06-12", stopName: "Seattle", scheduled: [{ name: "Pike Place Market", scheduledStart: "9:00 AM" }] },
+      { date: "2027-06-14", stopName: "Vancouver", scheduled: [{ name: "Stanley Park", scheduledStart: "10:00 AM", stopName: "Vancouver" }] },
+    ],
+  });
+  assert.ok(ics.includes("LOCATION:Pike Place Market\\, Seattle\r\n"));
+  assert.ok(ics.includes("LOCATION:Stanley Park\\, Vancouver\r\n"));
+  assert.ok(!ics.includes(" to Vancouver"));
+});
