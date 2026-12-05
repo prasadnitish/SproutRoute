@@ -75,6 +75,8 @@ export function useTrip(owner) {
   ownerRef.current = owner;
   const generatedCache = useRef(null);
   const pendingRouteRepeat = useRef(null);
+  // The repeat key of a submit paused on the children's ages question, so the plan made after the answer can reopen.
+  const pendingAgesRepeat = useRef(null);
   const [screen, setScreen] = useState("input"); // "input" | "generating" | "results"
   const [tripInput, setTripInput] = useState("");
   const [parsedInput, setParsedInput] = useState(null);
@@ -198,6 +200,7 @@ export function useTrip(owner) {
     }
     generatedCache.current = null;
     pendingRouteRepeat.current = null;
+    pendingAgesRepeat.current = null;
     // Abort any in-flight background fetches from a previous submission
     if (abortRef.current) abortRef.current.abort();
     abortRef.current = new AbortController();
@@ -247,6 +250,10 @@ export function useTrip(owner) {
       if (needsAgeConfirmation(parsedWithContext)) {
         // Time spent on the question is the traveler's, not the planner's; the trace marks both ends.
         markJourney(journeySignal, 'ages_asked');
+        pendingAgesRepeat.current = {
+          parsed: parsedWithContext,
+          repeatKey: ownerAtSubmit === ownerRef.current ? repeatKey : undefined,
+        };
         return;
       }
 
@@ -283,9 +290,11 @@ export function useTrip(owner) {
     if (!parsedInput || !needsAgeConfirmation(parsedInput) || parsedInput.carSeatSuppressed) return;
     const updated = Array.isArray(ages) ? withConfirmedAges(parsedInput, ages) : withSkippedAges(parsedInput);
     markJourney(abortRef.current?.signal, 'ages_answered');
+    const pending = pendingAgesRepeat.current;
+    pendingAgesRepeat.current = null;
     setParsedInput(updated);
     try {
-      await continueAfterAges(updated);
+      await continueAfterAges(updated, pending?.parsed === parsedInput ? pending.repeatKey : undefined);
     } catch (err) {
       if (err.name === "AbortError") return;
       analytics.tripError(err.name || "trip_generation_failed");
