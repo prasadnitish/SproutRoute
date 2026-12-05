@@ -1,3 +1,4 @@
+import { prefersRail } from "./railPreference.js";
 import { inclusiveDayCount } from "../utils/dateCalc.js";
 import { dedupeCanonicalStops } from "./destinationCanonicalizer.js";
 import { scoreRouteFeasibility } from "./routeFeasibility.js";
@@ -354,7 +355,7 @@ function routeRationaleFor({ tripShape, optimizationMode, intent }) {
 }
 
 export function allocateRoute(intent) {
-  const requestedTransitMode = intent?.transportPreferences?.[0] === "train" ? "train" : null;
+  const requestedTransitMode = prefersRail(intent?.transportPreferences) ? "train" : null;
   const startDate = intent?.startDate;
   const endDate = intent?.endDate;
   const tripShape = intent?.tripShape === "country_tour" || intent?.tripShape === "multi_stop"

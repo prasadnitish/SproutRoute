@@ -12,6 +12,8 @@
  *   - User data is always placed in the *user* turn, never in the system turn.
  */
 
+import { prefersRail } from "./railPreference.js";
+
 // Prompt injection patterns: phrases that attempt to override model instructions
 const INJECTION_PATTERNS = [
   /ignore\s+(previous|prior|all)\s+instructions/gi,
@@ -317,7 +319,7 @@ export function sanitizeRouteIntent(input) {
   return {
     tripShape,
     routeOptimizationMode,
-    transportPreferences: input.transportPreferences?.[0] === "train" ? ["train"] : [],
+    transportPreferences: prefersRail(input.transportPreferences) ? ["train"] : [],
     stops: tripShape === "single_destination" ? [] : stops,
     countryTour: tripShape === "country_tour" ? countryTour : null,
   };

@@ -1,5 +1,6 @@
 // src/backend/services/parseInput.js
 import { callModel } from "../utils/aiClient.js";
+import { prefersRail, textAsksForRail } from "./railPreference.js";
 
 const fmt = (d) => d.toISOString().split("T")[0];
 const PARSE_MAX_TOKENS = 1200;
@@ -610,7 +611,7 @@ export async function parseInput(text, deps = {}) {
     pacePreference: VALID_PACES.has(parsed.pacePreference) ? parsed.pacePreference : "unknown",
     budgetSignals: normalizeStringArray(parsed.budgetSignals, 4),
     accommodationPreferences: normalizeStringArray(parsed.accommodationPreferences, 5),
-    transportPreferences: /\b(?:by|via|travel(?:ing|ling)? by)\s+(?:the\s+)?(?:train|rail)\b/i.test(text)
+    transportPreferences: textAsksForRail(text) || prefersRail(parsed.transportPreferences)
       ? ["train", ...normalizeStringArray(parsed.transportPreferences, 4).filter(mode => mode.toLowerCase() !== "train")]
       : normalizeStringArray(parsed.transportPreferences, 5),
     cityOnly: /\b(?:staying|stay)\s+only\s+in\b|\b(?:city limits|no day trips)\b/i.test(text),
