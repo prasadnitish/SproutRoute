@@ -113,6 +113,8 @@ async function extractGroundedPlaces(text, model) {
       .filter(Boolean).map(value => value.toLowerCase())).size;
     results.push({
       name: row.name,
+      // A handle such as @sdnhm is the account, not the place; review asks the traveler for the real name.
+      needsName: /^@[\w.]+$/.test(row.name.trim()),
       destination,
       channel: section,
       category: category.safeParse(row.category).data ?? "other",
