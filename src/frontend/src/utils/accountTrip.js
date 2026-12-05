@@ -19,7 +19,9 @@ const permittedFields = new Set([
   "mealType",
   "locked",
   "description",
+  "whatItIs",
   "whyRecommended",
+  "timingTip",
   "note",
 ]);
 // The account copy is private to its owner, so it keeps the family details and
@@ -61,6 +63,7 @@ function savedActivity(stop) {
 export function accountTripDraft(data, id = crypto.randomUUID()) {
   const snapshot = buildSharedTripSnapshot(data, {
     projectActivity: savedActivity,
+    maxBytes: Infinity, // checked below, once safety data is added
   });
   for (const day of [
     ...snapshot.tripData.scheduledItinerary,

@@ -86,7 +86,8 @@ function packingList(value, names = []) {
   return categories.length ? { categories } : null;
 }
 
-export function buildSharedTripSnapshot(data, { projectActivity = activity } = {}) {
+// maxBytes is for the private account copy only, which has its own storage limit.
+export function buildSharedTripSnapshot(data, { projectActivity = activity, maxBytes = MAX_BYTES } = {}) {
   const plan = data?.tripPlan || {};
   const scheduled = list(data?.scheduledItinerary, value => day(value, projectActivity));
   const daily = list(plan.dailyItinerary, value => day(value, projectActivity));
@@ -112,6 +113,6 @@ export function buildSharedTripSnapshot(data, { projectActivity = activity } = {
   const packing = packingList(data?.packingList, privateNames(data));
   if (packing) tripData.packingList = packing;
   const snapshot = { schemaVersion: 1, tripData };
-  if (new TextEncoder().encode(JSON.stringify(snapshot)).length > MAX_BYTES) throw Object.assign(new Error('This itinerary is too large to share.'), { code: 'SHARE_INVALID' });
+  if (new TextEncoder().encode(JSON.stringify(snapshot)).length > maxBytes) throw Object.assign(new Error('This itinerary is too large to share.'), { code: 'SHARE_INVALID' });
   return snapshot;
 }

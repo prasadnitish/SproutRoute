@@ -1,4 +1,5 @@
 import test from "node:test";
+import { buildSharedTripSnapshot } from "../../src/shared/shareSnapshot.js";
 import assert from "node:assert/strict";
 import {
   accountTripDraft,
@@ -75,6 +76,8 @@ test("a private account save keeps the family, stop prose, notes, tips and safet
             name: "Coronado Beach",
             description: "Wide sandy beach.",
             whyRecommended: "Flat sand for a 4-year-old.",
+            whatItIs: "A wide public beach.",
+            timingTip: "Go before 10 AM.",
             latitude: 9,
             enriched: { address: "Precise" },
           },
@@ -94,6 +97,8 @@ test("a private account save keeps the family, stop prose, notes, tips and safet
   const [beach, lunch] = tripData.scheduledItinerary[0].scheduled;
   assert.equal(beach.description, "Wide sandy beach.");
   assert.equal(beach.whyRecommended, "Flat sand for a 4-year-old.");
+  assert.equal(beach.whatItIs, "A wide public beach.");
+  assert.equal(beach.timingTip, "Go before 10 AM.");
   assert.equal(lunch.note, "Kids menu.");
   assert.equal(tripData.scheduledItinerary[0].notes, "Includes off-leash play.");
   assert.equal(tripData.tripPlan.dailyItinerary[0].notes, "Easy first day.");
@@ -123,4 +128,13 @@ test("a trip already in the account reads as saved and offers an update", async 
   const { saveLabels } = await import("../../src/frontend/src/utils/accountTrip.js");
   assert.deepEqual(saveLabels(new Set(), "a"), { header: "Save trip", action: "Save to this account" });
   assert.deepEqual(saveLabels(new Set(["a"]), "a"), { header: "Saved", action: "Update saved trip" });
+});
+
+test("a long trip that is too big for a public link can still be saved privately", () => {
+  const stop = (n) => ({ name: `Stop ${n}`, description: "x".repeat(80), whyRecommended: "y".repeat(80) });
+  const days = Array.from({ length: 30 }, (_, d) => ({ day: d + 1, scheduled: Array.from({ length: 8 }, (_, n) => stop(n)) }));
+  const big = { parsed: { destination: "Kyoto" }, scheduledItinerary: days, tripPlan: { dailyItinerary: days.map((d) => ({ ...d, activities: d.scheduled })) } };
+  const bytes = new TextEncoder().encode(JSON.stringify(accountTripDraft(big).snapshot)).length;
+  assert.ok(bytes > 128 * 1024 && bytes <= 200000, String(bytes));
+  assert.throws(() => buildSharedTripSnapshot(big, { projectActivity: (a) => a }), /too large to share/);
 });
