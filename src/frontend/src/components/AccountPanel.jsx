@@ -258,7 +258,9 @@ export default function AccountPanel({
     await undoAccountTripSave(client, accountId, lastSave);
     if (previousAccount.current !== accountId) return;
     const next = lastSave.draft;
-    setSavedIds((ids) => { const rest = new Set(ids); rest.delete(next.id); return rest; });
+    // Undoing an update leaves the earlier version in the account; only an undone first save unmarks it.
+    if (!lastSave.previous)
+      setSavedIds((ids) => { const rest = new Set(ids); rest.delete(next.id); return rest; });
     setLastSave(null);
     setDraft(next);
     setGeneration(value => value + 1);
