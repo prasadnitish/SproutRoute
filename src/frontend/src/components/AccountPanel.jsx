@@ -18,6 +18,7 @@ import {
   takeAccountDeleted,
   saveLabels,
 } from "../utils/accountTrip.js";
+import { familyFromTrip, withFamily } from "../utils/familyProfile.js";
 import AccountDeletion, {
   getAppleRevocationProof,
 } from "./AccountDeletion.jsx";
@@ -509,6 +510,25 @@ export default function AccountPanel({
                   >
                     Load account profile
                   </button>
+                  {familyFromTrip(tripData) && (
+                    <button
+                      className={button}
+                      onClick={() =>
+                        run(async () => {
+                          const family = familyFromTrip(tripData);
+                          const current = await accountRequest("/api/v1/profile/me", session);
+                          if (previousAccount.current !== accountId) return;
+                          await accountRequest("/api/v1/profile/me", session, {
+                            method: "PUT",
+                            body: JSON.stringify({ profile: withFamily(current.profile, family), summary: current.summary, source: "user_edit", changeSummary: "Family saved from a trip" }),
+                          });
+                          setStatus("This trip's family is saved to your account profile.");
+                        })
+                      }
+                    >
+                      Save this trip's family
+                    </button>
+                  )}
                   {pendingProfile?.owner === accountId && <div className="my-2 rounded-xl border border-line bg-tonal p-3">
                     <p className="mb-2 text-sm">Keep your family profile on this device for future trips with this account?</p>
                     <button type="button" className={primaryButton} onClick={() => run(() => {
