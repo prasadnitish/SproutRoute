@@ -18,7 +18,34 @@ const permittedFields = new Set([
   "isMeal",
   "mealType",
   "locked",
+  "description",
+  "whyRecommended",
+  "note",
 ]);
+// The account copy is private to its owner, so it keeps the family details and
+// generated prose that public share links drop. Never the raw prompt.
+const parsedFields = ["adults", "childrenAges", "childrenAgesAssumed", "vibe"];
+const petFields = ["name", "species", "type", "breed", "size", "weightLbs"];
+const MAX_BYTES = 200000;
+
+function plain(value) {
+  return value == null ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+function pickPrimitives(value, keys) {
+  return Object.fromEntries(
+    keys
+      .filter((key) => ["string", "number", "boolean"].includes(typeof value?.[key]))
+      .map((key) => [key, value[key]]),
+  );
+}
+
+function keepDayNotes(savedDays, sourceDays) {
+  savedDays.forEach((day, index) => {
+    const notes = sourceDays?.[index]?.notes;
+    if (typeof notes === "string") day.notes = notes;
+  });
+}
 
 function savedActivity(stop) {
   if (typeof stop === "string") return stop;
@@ -42,7 +69,23 @@ export function accountTripDraft(data, id = crypto.randomUUID()) {
     for (const meal of Object.values(day.meals || {}))
       if (meal && typeof meal === "object") delete meal.address;
   }
-  return { id, destination: snapshot.tripData.trip.destination, snapshot };
+  const { tripData } = snapshot;
+  const parsed = { ...data?.trip, ...data?.parsed };
+  Object.assign(tripData.parsed, pickPrimitives(parsed, parsedFields));
+  if (Array.isArray(parsed.childrenAges))
+    tripData.parsed.childrenAges = parsed.childrenAges.filter(Number.isFinite);
+  if (Array.isArray(parsed.pets))
+    tripData.parsed.pets = parsed.pets.map((pet) => pickPrimitives(pet, petFields));
+  keepDayNotes(tripData.scheduledItinerary, data?.scheduledItinerary);
+  keepDayNotes(tripData.tripPlan.dailyItinerary, data?.tripPlan?.dailyItinerary);
+  if (typeof data?.tripPlan?.overview === "string")
+    tripData.tripPlan.overview = data.tripPlan.overview;
+  tripData.tripPlan.tips = plain(data?.tripPlan?.tips) || [];
+  for (const key of ["safetyData", "carSeatData", "petSafetyData"])
+    if (data?.[key]) tripData[key] = plain(data[key]);
+  if (new TextEncoder().encode(JSON.stringify(snapshot)).length > MAX_BYTES)
+    throw Object.assign(new Error("This trip is too large to save."), { code: "SHARE_INVALID" });
+  return { id, destination: tripData.trip.destination, snapshot };
 }
 
 export function stageTripDraft(

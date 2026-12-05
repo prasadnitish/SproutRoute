@@ -105,7 +105,8 @@ function PlannerApp() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Suspense fallback={null}>
               <AccountPanel tripData={trip.screen === 'results' && trip.tripData?._complete
-                ? {...trip.tripData,packingList:trip.packingList} : null}
+                ? {...trip.tripData,packingList:trip.packingList,safetyData:trip.safetyData,
+                  carSeatData:trip.carSeatData,petSafetyData:trip.petSafetyData} : null}
                 tripId={trip.tripData?._accountTripId}
                 initiallyOpen={window.location.pathname === '/account'}
                 onOpenTrip={trip.restoreSavedTrip}

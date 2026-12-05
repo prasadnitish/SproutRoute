@@ -50,3 +50,57 @@ test("handoff tokens stay separate from share links and malformed fragments fail
   assert.deepEqual(shareHandoff("#" + token), { token, mcp: false });
   assert.equal(shareHandoff("#mcp=x"), null);
 });
+
+test("a private account save keeps the family, stop prose, notes, tips and safety data", () => {
+  const full = {
+    parsed: {
+      destination: "San Diego",
+      adults: 2,
+      childrenAges: [4],
+      vibe: "beach",
+      pets: [{ species: "dog", name: "Max" }],
+      rawText: "private",
+    },
+    tripPlan: {
+      overview: "A relaxed long weekend.",
+      tips: ["Bring sunscreen."],
+      dailyItinerary: [{ day: 1, notes: "Easy first day.", activities: [] }],
+    },
+    scheduledItinerary: [
+      {
+        day: 1,
+        notes: "Includes off-leash play.",
+        scheduled: [
+          {
+            name: "Coronado Beach",
+            description: "Wide sandy beach.",
+            whyRecommended: "Flat sand for a 4-year-old.",
+            latitude: 9,
+            enriched: { address: "Precise" },
+          },
+          { name: "Lunch", isMeal: true, note: "Kids menu." },
+        ],
+      },
+    ],
+    safetyData: { emergencyNumber: "911", healthTips: ["Stay hydrated."] },
+    carSeatData: { status: "ok", results: [{ age: 4, requiredRestraint: "Forward-facing" }] },
+    petSafetyData: { airlines: [{ name: "Alaska", eligible: true }] },
+  };
+  const { tripData } = accountTripDraft(full).snapshot;
+  assert.deepEqual(tripData.parsed.childrenAges, [4]);
+  assert.equal(tripData.parsed.adults, 2);
+  assert.equal(tripData.parsed.vibe, "beach");
+  assert.equal(tripData.parsed.pets[0].species, "dog");
+  const [beach, lunch] = tripData.scheduledItinerary[0].scheduled;
+  assert.equal(beach.description, "Wide sandy beach.");
+  assert.equal(beach.whyRecommended, "Flat sand for a 4-year-old.");
+  assert.equal(lunch.note, "Kids menu.");
+  assert.equal(tripData.scheduledItinerary[0].notes, "Includes off-leash play.");
+  assert.equal(tripData.tripPlan.dailyItinerary[0].notes, "Easy first day.");
+  assert.equal(tripData.tripPlan.overview, "A relaxed long weekend.");
+  assert.deepEqual(tripData.tripPlan.tips, ["Bring sunscreen."]);
+  assert.deepEqual(tripData.safetyData, full.safetyData);
+  assert.deepEqual(tripData.carSeatData, full.carSeatData);
+  assert.deepEqual(tripData.petSafetyData, full.petSafetyData);
+  assert.doesNotMatch(JSON.stringify(tripData), /Precise|latitude|"private"/);
+});
