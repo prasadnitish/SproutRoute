@@ -67,14 +67,26 @@ test("getCarSeatGuidance returns needs review recommendation for supported state
 });
 
 test("getCarSeatGuidance falls back to age-based status when metrics are missing", async () => {
-  const result = await getCarSeatGuidance({
-    destination: "Los Angeles, California",
-    children: [{ id: "child-1", age: 2 }],
-  });
+  // A stage whose minimum weight we can't check might not apply yet, so the card also names
+  // the more protective stage before it and leads with it. Uses a made-up rule set so the
+  // check does not depend on any one state's law.
+  const result = await getCarSeatGuidance(
+    { jurisdictionCode: "XX", children: [{ id: "child-1", age: 2 }] },
+    {
+      sourceRegistry: { XX: "https://example.gov/official" },
+      researchFn: async () => ({
+        jurisdictionCode: "XX",
+        jurisdictionName: "Test State",
+        sourceUrl: "https://example.gov",
+        verificationStatus: "Needs review",
+        rules: [
+          { priority: 1, requiredRestraint: "rear_facing", seatPosition: "rear_seat_required_if_available", minAgeMonths: 0, maxAgeMonths: 23, maxWeightLb: 40 },
+          { priority: 2, requiredRestraint: "forward_facing_harness", seatPosition: "rear_seat_required_if_available", minAgeMonths: 24, maxAgeMonths: 95, minWeightLb: 22 },
+        ],
+      }),
+    },
+  );
 
-  assert.equal(result.jurisdictionCode, "CA");
-  // Age 2 matches only the harness stage, but that stage has a minimum weight we don't
-  // know, so the card also names the more protective rear-facing stage and leads with it.
   assert.equal(result.results[0].requiredRestraint, "rear_facing");
   assert.equal(
     result.results[0].requiredRestraintLabel,
@@ -87,9 +99,24 @@ test("getCarSeatGuidance falls back to age-based status when metrics are missing
   );
 });
 
+test("California: under 2 rides rear-facing; 2 to 7 in a car seat or booster in the back seat", async () => {
+  // Cal. Veh. Code §§ 27360, 27363 via chp.ca.gov, checked 2026-12-05.
+  const result = await getCarSeatGuidance({
+    destination: "Los Angeles, California",
+    children: [{ id: "a", age: 1 }, { id: "b", age: 3 }, { id: "c", age: 8 }],
+  });
+
+  assert.equal(result.jurisdictionCode, "CA");
+  const [baby, toddler, eight] = result.results;
+  assert.equal(baby.requiredRestraintLabel, "Rear-facing car seat");
+  assert.equal(toddler.requiredRestraintLabel, "Car seat or booster seat");
+  assert.equal(toddler.seatPosition, "rear_seat_required_under_8");
+  assert.equal(eight.requiredRestraintLabel, "Seat belt");
+});
+
 test("getCarSeatGuidance names every stage an age fits when weight and height are missing", async () => {
-  // California's harness stage (24-95 months) overlaps its booster stage (48+ months), so a
-  // 7-year-old with no weight could be in either. Picking the first match said "harness" only.
+  // A California 7-year-old needs a car seat or booster unless already 4'9", so without
+  // height the card names both instead of picking one.
   const result = await getCarSeatGuidance({
     destination: "San Diego, California",
     children: [{ id: "child-1", age: 7 }],
@@ -97,8 +124,8 @@ test("getCarSeatGuidance names every stage an age fits when weight and height ar
 
   const row = result.results[0];
   assert.equal(row.status, "Needs review");
-  assert.equal(row.requiredRestraint, "forward_facing_harness");
-  assert.equal(row.requiredRestraintLabel, "Forward-facing seat with harness or booster seat, depending on weight and height");
+  assert.equal(row.requiredRestraint, "child_restraint");
+  assert.equal(row.requiredRestraintLabel, "Car seat or booster seat or seat belt, depending on weight and height");
   assert.match(row.rationale, /weight\/height details are incomplete/);
 });
 
@@ -211,7 +238,7 @@ test("getCarSeatGuidance returns EU baseline for European country (FR)", async (
     result.jurisdictionName.includes("EU") || result.jurisdictionName.includes("EEA"),
     `Should reference EU/EEA — got: "${result.jurisdictionName}"`,
   );
-  assert.ok(result.sourceUrl.includes("unece"), "EU source should reference UNECE");
+  assert.ok(result.sourceUrl.includes("eur-lex.europa.eu"), "EU source should be the EU seat belt directive");
 });
 
 test("getCarSeatGuidance returns generic international guidance for unknown country", async () => {

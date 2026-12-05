@@ -8,6 +8,7 @@ const SEAT_POSITIONS = {
   rear_seat_required_under_8: "Back seat required under age 8",
   rear_seat_required_under_9: "Back seat required under age 9",
   rear_seat_required_under_12: "Back seat required under age 12",
+  rear_seat_required_under_13: "Back seat required under age 13",
   rear_seat_preferred: "Back seat recommended",
   rear_seat_recommended: "Back seat recommended",
 };
