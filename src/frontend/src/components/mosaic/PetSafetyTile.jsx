@@ -1,4 +1,5 @@
 import { Icon } from "../Icon.jsx";
+import { petSafetyDisclaimer } from "../../utils/petPresentation.js";
 function EligibilityIcon({ eligible }) {
   if (eligible === true) {
     return <span className="text-botanical font-bold text-sm"><Icon name="check" size={16} className="inline" /><span className="sr-only">Eligible</span></span>;
@@ -310,8 +311,7 @@ export default function PetSafetyTile({ petSafetyData }) {
 
       {/* Disclaimer */}
       <p className="text-[10px] text-ink-muted">
-        <Icon name="warning" size={14} className="inline" /> Policies change frequently. Verify with your airline
-        and destination country before travel.
+        <Icon name="warning" size={14} className="inline" /> {petSafetyDisclaimer({ hasAirlineData, hasEntryData })}
       </p>
     </div>
   );

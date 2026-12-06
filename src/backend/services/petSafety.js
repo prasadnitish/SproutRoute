@@ -45,11 +45,14 @@ export async function getPetTravelGuidance(
     };
   }
 
+  // The server defaults a missing country to US, so no code means a domestic trip.
+  const international = String(countryCode || "US").toUpperCase() !== "US";
+
   // 1. Airline guidance (only for fly mode)
   let airlineGuidance = null;
   if (travelMode === "fly") {
     airlineGuidance = pets.map((pet) => {
-      const airlines = checkAllAirlinesFn(pet);
+      const airlines = checkAllAirlinesFn(pet, { international });
       return {
         pet: pet.name || `${pet.type} (${pet.breed || "unknown breed"})`,
         airlines,
@@ -121,8 +124,10 @@ export async function getPetTravelGuidance(
   localTips.push("Check hotel/Airbnb pet policies and fees before booking");
   localTips.push("Research local leash laws — many cities require leashes in public areas");
   localTips.push("Locate emergency vet clinics near your destination before you go");
-  if (destination) {
-    localTips.push(`Search "${destination} dog-friendly restaurants and parks" for pet-welcoming venues`);
+  // The geocoder sends "City, County, State, Country"; the tip only needs the city.
+  const city = String(destination || "").split(",")[0].trim();
+  if (city) {
+    localTips.push(`Search "${city} dog-friendly restaurants and parks" for pet-welcoming venues`);
   }
 
   return {

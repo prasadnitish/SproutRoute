@@ -134,6 +134,10 @@ function toHumanRestraint(restraint) {
   const labels = {
     rear_facing: "Rear-facing car seat",
     forward_facing_harness: "Forward-facing seat with harness",
+    // The statute requires a child safety seat and does not say which kind.
+    child_seat: "Car seat",
+    // The statute accepts any child restraint system, a booster included.
+    child_restraint: "Car seat or booster seat",
     booster: "Booster seat",
     seat_belt: "Seat belt",
     not_found: "Not found in repo",
@@ -394,12 +398,12 @@ export function resolveJurisdictionCode({ jurisdictionCode, destination }) {
 const COUNTRY_GUIDANCE = {
   CA: {
     name: "Canada",
-    summary: "Each province has its own car seat law, all broadly aligned with US safety standards.",
+    summary: "Each province and territory sets its own car seat law. Seats used in Canada must carry the Canadian National Safety Mark, so a seat bought in another country cannot be used.",
     rules: [
       { label: "Under 1 year / under 9 kg", guidance: "Rear-facing infant seat" },
       { label: "1–4 years / 9–18 kg", guidance: "Rear-facing as long as possible, then forward-facing with harness" },
       { label: "4–8 years", guidance: "Forward-facing with harness, then booster seat" },
-      { label: "8+ years or over 145 cm", guidance: "Seat belt" },
+      { label: "8+ years (9+ in BC and Quebec) or over 145 cm", guidance: "Seat belt" },
     ],
     // Shown when ages arrive without height or weight (the app's usual case).
     // NEEDS OWNER REVIEW: wording shown in place of a single stage.
@@ -408,13 +412,13 @@ const COUNTRY_GUIDANCE = {
       from4: "A forward-facing seat with a harness, a booster seat or the seat belt, chosen by your child's height and weight. Each province sets its own limits for moving to a booster and then to the seat belt.",
     },
     sizeUnknownUntilMonths: 144,
-    sourceUrl: "https://tc.canada.ca/en/road-transportation/child-car-safety-seats",
+    sourceUrl: "https://tc.canada.ca/en/road-transportation/child-car-seat-safety/choosing-child-car-seat-booster-seat",
   },
   GB: {
     name: "United Kingdom",
     summary: "Children under 12 years or 135 cm must use an approved child car seat.",
     rules: [
-      { label: "Birth to 15 months", guidance: "Rear-facing Group 0+ or R129 i-Size seat" },
+      { label: "Birth to 15 months", guidance: "Rear-facing seat (an R129 i-Size seat must face backwards until the child is over 15 months)" },
       { label: "15 months to 4 years", guidance: "Rear-facing recommended; forward-facing Group 1 allowed" },
       { label: "4–12 years / under 135 cm", guidance: "Booster seat with seat belt or high-back booster" },
       { label: "12+ years or over 135 cm", guidance: "Adult seat belt" },
@@ -437,9 +441,10 @@ const COUNTRY_GUIDANCE = {
       { label: "Under 6 months", guidance: "Rear-facing child restraint" },
       { label: "6 months to 4 years", guidance: "Rear-facing or forward-facing child restraint with an inbuilt harness" },
       { label: "4–7 years", guidance: "Forward-facing child restraint with an inbuilt harness, or a booster seat" },
-      { label: "7+ years", guidance: "Booster seat until the adult seat belt fits properly" },
+      { label: "7+ years", guidance: "Adult seat belt allowed; a booster seat is recommended until the belt fits properly" },
     ],
-    sourceUrl: "https://www.infrastructure.gov.au/roads/safety/child_restraints",
+    // Road rules are national; this state page sets them out.
+    sourceUrl: "https://www.nsw.gov.au/driving-boating-and-transport/driving-nsw/roads-safety-and-rules/safe-driving/child-seats",
   },
 };
 
@@ -469,12 +474,12 @@ function buildInternationalGuidance({ countryCode, children, destination, tripDa
   } else if (isEU) {
     // EU/EEA countries — ECE R44/R129 (i-Size) standards
     jurisdictionName = `International (EU/EEA — Country: ${countryCode})`;
-    summary = "EU Regulation ECE R44 or ECE R129 (i-Size) applies. Car seats must display an orange E-mark label.";
+    summary = "Car seats must be approved to ECE R44 or ECE R129 (i-Size) and carry an E-mark label.";
     rulesList = [
       { label: "Under 15 months", guidance: "Rear-facing only (mandatory under EU R129 i-Size)" },
       { label: "15 months to 18 kg", guidance: "Rear-facing recommended; forward-facing allowed after 15 months" },
-      { label: "18–36 kg (approx. 4–10 years)", guidance: "Booster seat with seat belt (Group 2/3)" },
-      { label: "Over 135 cm", guidance: "Adult seat belt" },
+      { label: "15–36 kg (approx. 4–10 years)", guidance: "Booster seat with seat belt (Group 2/3)" },
+      { label: "Over 150 cm (135 cm in some countries)", guidance: "Adult seat belt" },
     ];
     countryInfo = {
       // NEEDS OWNER REVIEW: wording shown in place of a single stage.
@@ -484,7 +489,7 @@ function buildInternationalGuidance({ countryCode, children, destination, tripDa
       },
       sizeUnknownUntilMonths: 144,
     };
-    sourceUrl = "https://unece.org/transport/vehicle-regulations/working-party-29-wp29/regulations-annexed-1958-agreement";
+    sourceUrl = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32003L0020";
     guidanceMode = "eu_baseline";
   } else {
     // Generic international guidance

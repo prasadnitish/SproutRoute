@@ -181,3 +181,29 @@ test("checkPetEligibility returns requiredDocuments including health certificate
   );
   assert.ok(hasHealthCert, "requiredDocuments should include health certificate");
 });
+
+// --- NIT-321: carrier rows checked against airline pages on 2026-12-05 ---
+
+test("Delta, United and American do not show cargo as available to the public", () => {
+  // Each only ships pets for active U.S. military or State Department staff on orders.
+  const pet = { type: "dog", breed: "Labrador Retriever", weightLbs: 60 };
+  for (const name of ["Delta", "United", "American Airlines"]) {
+    const result = checkPetEligibility(pet, getAirlineRules(name));
+    assert.equal(result.cargoEligible, false, `${name} cargo should not be shown as eligible`);
+  }
+});
+
+test("Alaska accepts pit bull breeds in the baggage compartment", () => {
+  const pet = { type: "dog", breed: "Pit Bull", weightLbs: 50 };
+  const result = checkPetEligibility(pet, getAirlineRules("Alaska Airlines"));
+  assert.equal(result.cargoEligible, true);
+  assert.equal(result.breedWarning, null);
+});
+
+test("health certificate within N days is listed only when cargo or international", () => {
+  const pet = { type: "dog", breed: "Beagle", weightLbs: 15 };
+  const domesticCabinOnly = checkPetEligibility(pet, getAirlineRules("JetBlue"), { international: false });
+  assert.ok(!domesticCabinOnly.requiredDocuments.some((d) => /within \d+ days/.test(d)));
+  const international = checkPetEligibility(pet, getAirlineRules("JetBlue"), { international: true });
+  assert.ok(international.requiredDocuments.some((d) => /within \d+ days/.test(d)));
+});

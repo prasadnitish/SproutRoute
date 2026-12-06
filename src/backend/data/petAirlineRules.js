@@ -7,7 +7,8 @@
  * IMPORTANT: All policy data requires human review against official airline
  * websites before production use. Policies change frequently.
  *
- * Last verified: 2026-03-27
+ * Last verified: 2026-03-27. Rows marked lastChecked were re-read against the
+ * airline's own pages on that date; see `source`.
  */
 
 // --- Brachycephalic (snub-nosed) breeds banned from cargo by most carriers ---
@@ -61,36 +62,39 @@ const AIRLINE_RULES = [
     carrierCode: "DL",
     cabinAllowed: true,
     cabinMaxWeightLbs: 20,
-    cabinFee: "$95 each way",
+    cabinFee: "$150 each way",
     cabinCarrierDimensions: "Soft-sided, fits under seat: 18\" x 11\" x 11\"",
-    cargoAllowed: true,
-    cargoFee: "$200 domestic, varies international",
+    cargoAllowed: false,
+    cargoFee: "Not offered to the public (active U.S. military and State Department staff on orders only)",
     bannedBreeds: [...COMMONLY_BANNED_BREEDS],
     brachycephalicBan: true,
-    tempRestrictions: "No cargo when ground temp below 10°F or above 85°F at origin, destination, or connection",
+    tempRestrictions: "N/A (cargo not offered to the public)",
     healthCertDays: 10,
-    minAgeWeeks: 10,
+    minAgeWeeks: 8,
     catAllowed: true,
     smallAnimalAllowed: false,
     source: "https://www.delta.com/us/en/pet-travel/overview",
+    cargoSource: "https://www.delta.com/us/en/pet-travel/shipping-your-pet",
+    lastChecked: "2026-12-05",
   },
   {
     carrier: "United",
     carrierCode: "UA",
     cabinAllowed: true,
     cabinMaxWeightLbs: 25,
-    cabinFee: "$125 each way",
+    cabinFee: "$150 each way",
     cabinCarrierDimensions: "Soft-sided, fits under seat: 18\" x 11\" x 11\"",
-    cargoAllowed: true,
-    cargoFee: "$337-$665 domestic",
+    cargoAllowed: false,
+    cargoFee: "Not offered to the public (active U.S. military and State Department staff on orders only)",
     bannedBreeds: [...COMMONLY_BANNED_BREEDS],
     brachycephalicBan: true,
-    tempRestrictions: "No cargo when ground temp below 10°F or above 85°F",
+    tempRestrictions: "N/A (cargo not offered to the public)",
     healthCertDays: 10,
     minAgeWeeks: 8,
     catAllowed: true,
-    smallAnimalAllowed: true,
-    source: "https://www.united.com/en/us/fly/travel/pets.html",
+    smallAnimalAllowed: false,
+    source: "https://www.united.com/en/us/fly/travel/traveling-with-pets.html",
+    lastChecked: "2026-12-05",
   },
   {
     carrier: "American Airlines",
@@ -99,16 +103,17 @@ const AIRLINE_RULES = [
     cabinMaxWeightLbs: 20,
     cabinFee: "$150 each way",
     cabinCarrierDimensions: "Soft-sided, fits under seat: 19\" x 13\" x 9\"",
-    cargoAllowed: true,
-    cargoFee: "$200 domestic",
+    cargoAllowed: false,
+    cargoFee: "Not offered to the public (active U.S. military and State Department staff on orders only)",
     bannedBreeds: [...COMMONLY_BANNED_BREEDS],
     brachycephalicBan: true,
-    tempRestrictions: "No cargo when ground temp below 45°F or above 85°F",
+    tempRestrictions: "N/A (cargo not offered to the public)",
     healthCertDays: 10,
     minAgeWeeks: 8,
     catAllowed: true,
     smallAnimalAllowed: false,
-    source: "https://www.aa.com/i18n/travel-info/special-assistance/pets.jsp",
+    source: "https://www.aa.com/web/i18n/travel-info/special-assistance/pets.html",
+    lastChecked: "2026-12-05",
   },
   {
     carrier: "Southwest",
@@ -116,7 +121,7 @@ const AIRLINE_RULES = [
     cabinAllowed: true,
     cabinMaxWeightLbs: 20,
     cabinFee: "$125 each way",
-    cabinCarrierDimensions: "Soft-sided, fits under seat: 18.5\" x 8.5\" x 13.5\"",
+    cabinCarrierDimensions: "Fits under seat: up to 18\" x 10.5\" x 10\"",
     cargoAllowed: false,
     cargoFee: "N/A",
     bannedBreeds: [],
@@ -126,14 +131,15 @@ const AIRLINE_RULES = [
     minAgeWeeks: 8,
     catAllowed: true,
     smallAnimalAllowed: false,
-    source: "https://www.southwest.com/html/customer-service/traveling-with-animals/pets/index-background.html",
+    source: "https://support.southwest.com/helpcenter/article/pet-policy",
+    lastChecked: "2026-12-05",
   },
   {
     carrier: "JetBlue",
     carrierCode: "B6",
     cabinAllowed: true,
     cabinMaxWeightLbs: 20,
-    cabinFee: "$125 each way",
+    cabinFee: "$150 each way",
     cabinCarrierDimensions: "Soft-sided, fits under seat: 17\" x 12.5\" x 8.5\"",
     cargoAllowed: false,
     cargoFee: "N/A",
@@ -145,6 +151,7 @@ const AIRLINE_RULES = [
     catAllowed: true,
     smallAnimalAllowed: false,
     source: "https://www.jetblue.com/traveling-together/traveling-with-pets",
+    lastChecked: "2026-12-05",
   },
   {
     carrier: "Alaska Airlines",
@@ -152,17 +159,20 @@ const AIRLINE_RULES = [
     cabinAllowed: true,
     cabinMaxWeightLbs: 20,
     cabinFee: "$100 each way",
-    cabinCarrierDimensions: "Soft-sided, fits under seat: 17\" x 11\" x 7.5\"",
+    cabinCarrierDimensions: "Soft-sided only, fits under seat: 17\" x 11\" x 9.5\"",
     cargoAllowed: true,
-    cargoFee: "$150 domestic",
-    bannedBreeds: [...COMMONLY_BANNED_BREEDS],
+    cargoFee: "$200 each way ($100 within Alaska, $60 within Hawaii)",
+    // Alaska lists only short-nosed breeds as refused; it accepts pit bulls and Staffordshire terriers.
+    bannedBreeds: [],
     brachycephalicBan: true,
-    tempRestrictions: "No cargo when ground temp below 10°F or above 85°F",
+    tempRestrictions: "May refuse pets in the baggage compartment in extreme heat or cold (no fixed limits published)",
     healthCertDays: 10,
     minAgeWeeks: 8,
     catAllowed: true,
     smallAnimalAllowed: true,
-    source: "https://www.alaskaair.com/content/travel-info/policies/pets-traveling-with-prior-approval",
+    source: "https://www.alaskaair.com/content/travel-info/policies/pets-traveling-with-pets/pets-in-cabin",
+    cargoSource: "https://www.alaskaair.com/content/travel-info/policies/pets-traveling-with-pets/pets-in-baggage-compartment",
+    lastChecked: "2026-12-05",
   },
 ];
 
@@ -235,9 +245,10 @@ function isBrachycephalic(breed) {
  *
  * @param {object} pet — { type: "dog"|"cat"|"small_animal", breed: string, weightLbs: number }
  * @param {object} airlineRule — One entry from AIRLINE_RULES
+ * @param {object} [options] — { international: true when the trip leaves the US }
  * @returns {object} { cabinEligible, cargoEligible, breedWarning, requiredDocuments, cabinFee, cargoFee }
  */
-export function checkPetEligibility(pet, airlineRule) {
+export function checkPetEligibility(pet, airlineRule, { international = false } = {}) {
   const result = {
     cabinEligible: false,
     cargoEligible: false,
@@ -284,12 +295,15 @@ export function checkPetEligibility(pet, airlineRule) {
     }
   }
 
-  // Build required documents
+  // Build required documents. A dated certificate is an airline rule for cargo and
+  // international flights; for a domestic cabin pet it is advice, not a requirement.
   result.requiredDocuments.push(
-    `Health certificate/vet certificate within ${airlineRule.healthCertDays} days of travel`
+    international || result.cargoEligible
+      ? `Health certificate/vet certificate within ${airlineRule.healthCertDays} days of travel`
+      : "Health certificate from your vet (recommended; some destinations ask for one)"
   );
   result.requiredDocuments.push("Current rabies vaccination record");
-  if (airlineRule.cargoAllowed && result.cargoEligible) {
+  if (international && result.cargoEligible) {
     result.requiredDocuments.push("USDA-endorsed health certificate for cargo");
   }
 
@@ -300,11 +314,12 @@ export function checkPetEligibility(pet, airlineRule) {
  * Check a pet against ALL airlines in the database.
  *
  * @param {object} pet — { type, breed, weightLbs }
+ * @param {object} [options] — { international }
  * @returns {object[]} Array of results, one per carrier, each with carrier/carrierCode + eligibility fields
  */
-export function checkAllAirlines(pet) {
+export function checkAllAirlines(pet, options = {}) {
   return AIRLINE_RULES.map((rule) => {
-    const eligibility = checkPetEligibility(pet, rule);
+    const eligibility = checkPetEligibility(pet, rule, options);
     return {
       carrier: rule.carrier,
       carrierCode: rule.carrierCode,

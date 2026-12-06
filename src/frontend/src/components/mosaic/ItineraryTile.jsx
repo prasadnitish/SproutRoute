@@ -4,6 +4,7 @@ import DayTabs from "../DayTabs";
 import LoadingEngagement from "../LoadingEngagement";
 import { Icon, weatherIconName, categoryIconName } from "../Icon.jsx";
 import { canMoveItem, moveItem, moveItemToDay, removeItem, addBlockAfter } from "../../utils/planEdits.js";
+import { petBadge } from "../../utils/petPresentation.js";
 
 const BLOCK_LENGTHS = [30, 60, 90, 120];
 
@@ -130,20 +131,25 @@ function PriceLevel({ level }) {
 
 function PetBadge({ petFriendly, hasPets, onOpenSafety }) {
   if (!hasPets) return null;
-  if (petFriendly === true) {
+  const badge = petBadge(petFriendly);
+  if (badge?.tone === "check") {
+    // The flag is the planner's guess, so it reads as a prompt, not a confirmation.
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold uppercase tracking-wider bg-meadow-50 text-meadow-700 rounded-full px-2 py-0.5">
-        <Icon name="paw" size={10} /> Pet OK
+      <span
+        title="Not confirmed with the venue. Check its pet rules before you go."
+        className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold uppercase tracking-wider bg-gray-100 text-gray-700 rounded-full px-2 py-0.5"
+      >
+        <Icon name="paw" size={10} /> {badge.label}
       </span>
     );
   }
-  if (petFriendly === false) {
+  if (badge?.tone === "warn") {
     return (
       <button
         onClick={(e) => { e.stopPropagation(); onOpenSafety?.(); }}
         className="relative z-10 inline-flex items-center gap-1 text-[11px] font-mono font-semibold uppercase tracking-wider bg-amber-50 text-amber-700 rounded-full px-2 py-0.5 hover:bg-amber-100 transition"
       >
-        <Icon name="warning" size={10} /> No pets
+        <Icon name="warning" size={10} /> {badge.label}
       </button>
     );
   }
