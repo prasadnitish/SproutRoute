@@ -137,6 +137,10 @@ test("NIT-29 disclosures cover Google sign-in, location, rights, and core terms"
   assert.match(choices, /On the website, sign in, open My account, and choose Delete account/);
   assert.match(policy, /operated by Nitish Prasad/);
   assert.match(terms, /operated by Nitish Prasad/);
+  assert.match(terms, /laws of the State of Washington/);
+  assert.match(terms, /King County, Washington/);
+  assert.match(terms, /small claims court/);
+  assert.match(terms, /mandatory consumer laws of the country where you live/);
   for (const page of ["privacy.html", "terms.html", "privacy-choices.html", "support.html"]) {
     assert.doesNotMatch(publicPage(page), /@gmail\.com/, page);
   }
