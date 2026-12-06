@@ -24,7 +24,7 @@
     <p class="eyebrow">Privacy Policy</p>
     <h1>Built for parents. Careful with family data.</h1>
     <p class="lede">SproutRoute helps parents and guardians plan family trips. We collect only the information needed to generate and save trip guidance, operate the service, prevent abuse, and respond to support requests.</p>
-    <p class="updated">Last updated: November 30, 2026</p>
+    <p class="updated">Last updated: December 5, 2026</p>
   </div>
 
   <section class="callout">
@@ -34,23 +34,26 @@
 
   <section>
     <h2>Your account and saved trips</h2>
-    <p>You can plan without signing in. To keep saved trips and places across devices, sign in with an email code or Apple. Supabase stores your account identifier and sign-in identities. Apple may share a provider identifier, email address, and name with your permission. Apple lets you use a relay email address. Accounts are for parents and other adults.</p>
+    <p>You can plan without signing in. To keep saved trips and places across devices, sign in with an email code, Google, or Apple. Supabase stores your account identifier, email address, and sign-in identities. Supabase sends the sign-in codes we email you. Accounts are for parents and other adults.</p>
+    <p><strong>Sign in with Google:</strong> Google shares your name, email address, profile picture, and Google account identifier with SproutRoute. We use them only to sign you in and to show which account you are using. We do not use Google user data for advertising, we do not sell it, and we do not share it with anyone except Supabase, which runs our sign-in. We request only basic profile and email access, not access to your Gmail, Drive, contacts, or calendar.</p>
+    <p><strong>Sign in with Apple:</strong> Apple may share a provider identifier, email address, and name with your permission. Apple lets you use a relay email address.</p>
     <h2>Your Places library</h2>
     <p>When you sign in to Places, Supabase stores your account email and identifier. The library stores confirmed place identifiers, names, destinations, source links, evidence, family notes and must-see choices. Links submitted by a connected agent wait in your private review inbox. Places you keep are available to that account on other devices.</p>
-    <p>When you choose to extract places, SproutRoute receives the link and sends the supplied text or available post title to its AI providers. Selected screenshots and videos are processed on your device. Apple Maps receives the searches you make to confirm a place. Relevant saved place names and destinations are sent with your trip when you agree to planning.</p>
+    <p>When you choose to extract places, SproutRoute receives the link and sends the supplied text or available post title to its AI providers. For YouTube and TikTok links, our server asks that service for the post's public title. Selected screenshots and videos are processed on your device. Apple Maps receives the searches you make to confirm a place. Relevant saved place names and destinations are sent with your trip when you agree to planning.</p>
     <p>In Places you can export your library, delete individual places, sign out or delete your account after confirming your identity. Signing out removes the local library cache and pending device shares. Account deletion removes account-owned trips, profiles, places, and the private review inbox.</p>
     <h2>Using a planning assistant</h2>
     <p>When you plan through an assistant, its host receives your request and the resulting itinerary. The itinerary widget uses no analytics or advertising trackers. Opening a shared itinerary on the website gives you the option to save it to your account. Shared links can be viewed by anyone who has the link.</p>
     <p>If you connect your account to an assistant through the private MCP connector, the consent screen explains what the client can access. Information returned to the assistant is also handled under that service’s privacy policy.</p>
     <h2>Information we collect</h2>
     <ul>
-      <li><strong>Trip planning content:</strong> destination, origin if provided, travel dates, trip length, family composition, child ages or age ranges, pet type and travel details, pace, interests, accessibility notes, food preferences, and other free-text planning details you choose to provide.</li>
+      <li><strong>Trip planning content:</strong> destination, origin if provided, travel dates, trip length, family composition, child ages or age ranges, pet type and travel details, pace, interests, accessibility notes, food preferences, and other free-text planning details you choose to provide. If you mention health, dietary, or accessibility needs, such as a pet's medication or a child's allergy, that text is used to plan the trip and packing list and is sent to our AI providers with the rest of the request.</li>
+      <li><strong>Family profile:</strong> if you save a family profile to your account, we store who travels with you, children's ages, preferences, pet details, dietary restrictions, accessibility needs, and notes you add, along with earlier versions of the profile so a change can be undone.</li>
       <li><strong>Profile import content:</strong> travel preferences pasted from ChatGPT, Claude, Gemini, or another assistant if you choose to import a reusable profile. An imported profile stays on your device until you choose to save it to your account. Saving uploads the travel preferences and family details in that profile.</li>
       <li><strong>Saved trip data:</strong> generated itinerary, weather summary, packing list, safety guidance, saved packing progress, reminders, and local widget snapshots.</li>
       <li><strong>Shared trip links:</strong> if you share a plan by link, we store a copy of the trip's destination, dates, itinerary, route, saved weather and packing list (item names and quantities). The copy never includes your original prompt, imported profile, children's ages or pet details, though generated activity and packing text can reflect the preferences that shaped the plan. Anyone who has the link can view the copy, so send it only to people you want to see the trip. The link stops working 7 days after the trip ends (at least 7 days and at most 400 days after you create it). You can stop it sooner with <strong>Stop sharing</strong> in the SproutRoute app, or in the browser where you created it on the web.</li>
       <li><strong>Calendar:</strong> if you add a trip to your calendar, the events are written to your device calendar. SproutRoute asks for write-only access and does not read your calendar. If you export a file instead, it stays on your device until you share it.</li>
       <li><strong>Device and app data:</strong> app version, locale, timezone, unit system, operating system version, and similar reliability data. The iOS app does not collect crash reports or diagnostic events of its own; only the optional analytics events described below leave the device.</li>
-      <li><strong>Location data:</strong> destinations and map queries you enter. If a web or app feature asks for device location and you grant permission, we use it only to help plan or contextualize the trip. You can deny location permission.</li>
+      <li><strong>Location data:</strong> destinations and map queries you enter. On the website, if you choose Use my location and allow it, your browser sends your coordinates to our server, which asks OpenStreetMap Nominatim for the nearest city. Only that city and state are added to your trip request. Your coordinates are not sent to AI providers or analytics, are not written to our logs, and are not saved to your account; your browser keeps them with the copy of the trip it saves on that device. The iOS app does not use your device location. You can always type a starting point instead.</li>
       <li><strong>Support communications:</strong> your email address and message contents when you contact us.</li>
     </ul>
   </section>
@@ -61,7 +64,8 @@
       <li>Generate itineraries, packing lists, weather summaries, pet travel checks, and family safety guidance.</li>
       <li>Save trips and packing progress locally on your device, and support widgets, App Intents, Spotlight, Live Activities, and reminders.</li>
       <li>Refresh destination weather and detect meaningful forecast changes.</li>
-      <li>Debug crashes, prevent abuse, monitor service reliability, and improve the product.</li>
+      <li>Debug problems, prevent abuse, enforce free-use limits, monitor service reliability, and improve the product.</li>
+      <li>Send sign-in codes and respond to account requests.</li>
       <li>Respond to support, privacy, and deletion requests.</li>
     </ul>
   </section>
@@ -70,11 +74,11 @@
     <h2>Third-party services</h2>
     <p>SproutRoute uses service providers to operate core features. Each provider receives only the information reasonably needed for its task.</p>
     <ul>
-      <li><strong>AI providers:</strong> Anthropic, OpenAI, and Google Gemini may process trip planning content to parse requests, generate itineraries, summarize safety guidance, or create packing recommendations. Different parts of a plan can go to different providers, and if one is unavailable another may be used. In the iOS app you are asked to agree before your trip text is first sent to these providers.</li>
+      <li><strong>AI providers:</strong> Google Gemini, OpenAI, and Anthropic process trip planning content to read your request, write itineraries, build packing lists, find places in text you submit, and summarize safety guidance. Different parts of a plan can go to different providers, and if one is unavailable another may be used. On the website and in the iOS app you are asked to agree before your trip text is first sent to these providers. A place-ranking service, TypeSafe, receives public details about candidate places, such as names, cities, and categories, but not your trip text or family details.</li>
       <li><strong>Weather providers:</strong> Weather.gov and Visual Crossing support web and backend weather planning. On iOS, Apple Weather and WeatherKit may refresh destination forecasts and display Apple Weather attribution where required.</li>
       <li><strong>Maps, geocoding, and places:</strong> OpenStreetMap Nominatim, Google Places, Apple Maps, and MapKit support destination lookup, place enrichment, maps, and handoff to Apple Maps.</li>
       <li><strong>Safety and advisory data:</strong> government travel advisory sources, static car-seat rule datasets, airline pet policy datasets, and pet entry rule datasets support safety cards. Some neighborhood safety functionality may use Amadeus Safe Place where configured.</li>
-      <li><strong>Analytics, hosting, and storage:</strong> the web app uses PostHog and Cloudflare Web Analytics for product analytics such as page views, clicks, and the steps of planning a trip, but only after you choose Allow on the analytics prompt; choosing No thanks, or not choosing, keeps it off, and the choice is stored in your browser. The web app does not record sessions or screens. The native iOS app offers optional opt-in product analytics through a direct PostHog event endpoint when configured, but it does not include the PostHog SDK, autocapture, session replay, advertising tracking, or cross-app tracking. Fonts are served from our own site, not from Google. Supabase, Railway, and Cloudflare may process authenticated profile data, hosting logs, performance data, and security events where configured.</li>
+      <li><strong>Analytics, hosting, and storage:</strong> the web app uses PostHog and Cloudflare Web Analytics for product analytics such as page views, clicks, and the steps of planning a trip, but only after you choose Allow on the analytics prompt; choosing No thanks, or not choosing, keeps it off, and the choice is stored in your browser. The web app does not record sessions or screens. The native iOS app offers optional opt-in product analytics through a direct PostHog event endpoint when configured, but it does not include the PostHog SDK, autocapture, session replay, advertising tracking, or cross-app tracking. Web analytics events can include the destination you choose, how many children and pets are traveling, and activities you open, and PostHog may estimate an approximate city or country from your IP address. Fonts are served from our own site, not from Google. Supabase stores account data. Railway hosts our server and keeps its logs. Cloudflare provides a human check (Turnstile) that may appear before planning; it receives your IP address and browser signals to tell people from bots.</li>
       <li><strong>Apple services:</strong> App Store, TestFlight, App Analytics, WeatherKit, MapKit, UserNotifications, App Intents, ActivityKit, WidgetKit, and Spotlight may process data according to Apple's policies. We are not responsible for data Apple independently collects through Apple frameworks and services.</li>
     </ul>
   </section>
@@ -99,8 +103,9 @@
     <h2>Data retention</h2>
     <ul>
       <li><strong>On-device data:</strong> remains on your device until you delete it, uninstall the app, or clear the relevant browser/app storage.</li>
-      <li><strong>Trip requests processed by the backend:</strong> are processed to generate results and may appear in operational logs or reliability systems for debugging, abuse prevention, security, and service operation.</li>
-      <li><strong>Shared trip links:</strong> the stored copy stops being available 7 days after the trip ends, or as soon as you stop sharing. Expired and stopped copies can remain in our database until a later cleanup removes them; they are never shown again.</li>
+      <li><strong>Account data:</strong> saved trips, family profiles and their earlier versions, saved places, and the review inbox are kept until you delete them or delete your account.</li>
+      <li><strong>Trip requests processed by the backend:</strong> are processed to generate results. Server logs can record the destination, dates, and how many children and pets are traveling; our host keeps logs for a limited period. Request timing records, which contain no trip text, are deleted after 30 days. We also keep anonymous trip counts (destination, number of children and pets, trip style) that are not linked to an account.</li>
+      <li><strong>Shared trip links:</strong> the stored copy stops being available 7 days after the trip ends, or as soon as you stop sharing. Expired and stopped copies can remain in our database until they are cleaned up; they are never shown again, and we delete one on request.</li>
       <li><strong>Usage counts for free-use limits:</strong> deleted after about 40 days; see App verification and free-use limits above.</li>
       <li><strong>Authenticated web profile data:</strong> if you use authenticated profile features, profile data and feedback remain until you delete them or request deletion.</li>
       <li><strong>Support messages:</strong> are retained as needed to respond to the request, maintain records, and comply with legal obligations.</li>
@@ -110,12 +115,20 @@
   <section>
     <h2>Deletion and privacy choices</h2>
     <p>You can delete local iOS data in the app. You can also request deletion of server-side personal information, revoke optional permissions, or ask privacy questions by following the instructions on our <a href="/privacy-choices.html">User Privacy Choices</a> page.</p>
+    <p>Deleting your account, in the app or on the website's account page, removes your saved trips, family profiles, saved places, review inbox, and extraction usage. It does not remove anonymous trip counts, hashed usage counts, analytics events, or server logs, which are not tied to your account and expire on the schedules above, and it does not stop shared links. If you signed in with Apple, we ask Apple to end SproutRoute's access, or you can do it in your Apple ID settings.</p>
     <p>Settings &gt; Delete all local trip data removes everything stored on your device. It does not stop trip links you already shared. Use <strong>Stop sharing</strong> first, or email us the link and we will stop it and delete the copy.</p>
   </section>
 
   <section>
     <h2>Sale, sharing, and tracking</h2>
-    <p>We do not sell personal information. We do not knowingly share personal information for cross-context behavioral advertising. If our data practices change, we will update this policy and App Store privacy disclosures before shipping the change.</p>
+    <p>We do not sell personal information. We do not knowingly share personal information for cross-context behavioral advertising. Because of that, there is nothing to opt out of, and web analytics stays off unless you choose Allow. If our data practices change, we will update this policy and App Store privacy disclosures before shipping the change.</p>
+    <p>We use health, dietary, and accessibility details you enter only to plan your trip, never for advertising or to infer anything about you.</p>
+  </section>
+
+  <section>
+    <h2>Your privacy rights</h2>
+    <p>Depending on where you live, you may have the right to know what personal information we hold about you, get a copy of it, correct it, delete it, or object to or limit how we use it. You can exercise these rights whether or not a law requires us to offer them. Many of them you can use yourself: delete trips, places, or your whole account in the app or on the website, export your Places library in the iOS app, and turn analytics on or off (in the iOS app's Settings; on the website, clear this site's data in your browser and the analytics prompt appears again). For anything else, email us at the address below. We will verify the request, usually by asking you to confirm from the email address on your account, and reply within 45 days. If we turn down a request, you can reply to ask us to reconsider. You can also have an authorized agent contact us for you, and we will not treat you differently for using these rights. A parent can ask us to delete information they entered about their child at any time.</p>
+    <p>If you are in the European Economic Area or the United Kingdom, we rely on these legal bases: performing our agreement with you to plan and save trips; your consent for sending trip text to AI providers and for analytics, which you can withdraw at any time; and our legitimate interests in security, abuse prevention, and keeping the service running. You can also complain to your local data protection authority.</p>
   </section>
 
   <section>
@@ -131,17 +144,17 @@
 
   <section>
     <h2>International users</h2>
-    <p>SproutRoute is operated from the United States. If you use it from another country, your information may be processed in the United States or other locations where our service providers operate.</p>
+    <p>SproutRoute is operated from the United States. If you use it from another country, your information is processed in the United States and other locations where our service providers operate, under those providers' data protection terms.</p>
   </section>
 
   <section>
     <h2>Changes</h2>
-    <p>We may update this policy as SproutRoute evolves. The updated version will be posted here with a new effective date. Material changes will be reflected in App Store privacy information when required.</p>
+    <p>We may update this policy as SproutRoute evolves. The updated version will be posted here with a new effective date. If a change affects how we use information you already gave us, we will tell you in the app or by email before it takes effect. Material changes will be reflected in App Store privacy information when required.</p>
   </section>
 
   <section>
     <h2>Contact</h2>
-    <p>Questions about this policy or your data can be sent to <a href="mailto:nitish.prasad@gmail.com">nitish.prasad@gmail.com</a>. The support page is <a href="/support.html">www.sproutroute.app/support.html</a>.</p>
+    <p>SproutRoute is operated by Nitish Prasad, an individual based in the United States, who is responsible for the information described in this policy. Questions about this policy or your data, and privacy requests, can be sent to <a href="mailto:privacy@sproutroute.app">privacy@sproutroute.app</a>. The support page is <a href="/support.html">www.sproutroute.app/support.html</a>.</p>
   </section>
 </main>
 <footer>SproutRoute is a planning assistant for parents and guardians. Always verify time-sensitive, safety-sensitive, legal, airline, weather, and travel information with official sources.</footer>

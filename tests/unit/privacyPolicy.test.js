@@ -58,7 +58,8 @@ test("support page provides contact and required public policy links", () => {
   const html = publicPage("support.html");
 
   assert.match(html, /Support/i);
-  assert.match(html, /nitish\.prasad@gmail\.com/i);
+  assert.match(html, /support@sproutroute\.app/);
+  assert.match(html, /privacy@sproutroute\.app/);
   assert.match(html, /privacy\.html/i);
   assert.match(html, /terms\.html/i);
   assert.match(html, /privacy-choices\.html/i);
@@ -116,4 +117,31 @@ test("V3 account disclosures explain sign-in, account saves, and connector acces
   assert.match(policy, /MCP connector/i);
   assert.match(policy, /saved trips and places/i);
   assert.match(publicPage("privacy-choices.html"), /Apple.*authoriz/i);
+});
+
+test("NIT-29 disclosures cover Google sign-in, location, rights, and core terms", () => {
+  const policy = publicPage("privacy.html");
+  const terms = publicPage("terms.html");
+  const choices = publicPage("privacy-choices.html");
+
+  for (const html of [policy, terms, choices]) assert.match(html, /Google/);
+  assert.match(policy, /Nominatim/);
+  assert.match(policy, /coordinates are not sent to AI providers/i);
+  assert.match(policy, /45 days/);
+  assert.match(policy, /authorized agent/i);
+  assert.match(terms, /at least 18 years old/i);
+  assert.match(terms, /Suspension and termination/);
+  assert.match(terms, /Copyright complaints/);
+  assert.match(terms, /US\$50/);
+  assert.match(terms, /affiliate links/i);
+  assert.match(choices, /On the website, sign in, open My account, and choose Delete account/);
+  assert.match(policy, /operated by Nitish Prasad/);
+  assert.match(terms, /operated by Nitish Prasad/);
+  assert.match(terms, /laws of the State of Washington/);
+  assert.match(terms, /King County, Washington/);
+  assert.match(terms, /small claims court/);
+  assert.match(terms, /mandatory consumer laws of the country where you live/);
+  for (const page of ["privacy.html", "terms.html", "privacy-choices.html", "support.html"]) {
+    assert.doesNotMatch(publicPage(page), /@gmail\.com/, page);
+  }
 });
