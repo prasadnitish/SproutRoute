@@ -176,15 +176,18 @@ function PlannerApp() {
           />
         )}
         {trip.screen === "input" && (
-          <p className="pb-6 text-center text-[12px] text-[#5C6E63] flex items-center justify-center gap-4">
-            <button type="button" onClick={() => setShowAiConsent(true)} className="underline underline-offset-2 hover:text-[#102018] cursor-pointer">
-              AI data choices
-            </button>
-            <span aria-hidden="true">·</span>
-            <button type="button" onClick={() => setShowSplash(true)} className="underline underline-offset-2 hover:text-[#0F6B40] cursor-pointer">
-              Replay intro
-            </button>
-          </p>
+          <footer className="pb-6 text-center text-[12px] text-[#5C6E63]">
+            <div className="flex flex-wrap items-center justify-center gap-x-4">
+              <button type="button" onClick={() => setShowAiConsent(true)} className="min-h-11 underline underline-offset-2 hover:text-[#102018] cursor-pointer">
+                AI data choices
+              </button>
+              <span aria-hidden="true">·</span>
+              <button type="button" onClick={() => setShowSplash(true)} className="min-h-11 underline underline-offset-2 hover:text-[#0F6B40] cursor-pointer">
+                Replay intro
+              </button>
+            </div>
+            <a className="inline-flex items-center min-h-11 underline underline-offset-2 hover:text-[#0F6B40]" href="https://usefulmakers.com/">An App by Useful Makers</a>
+          </footer>
         )}
 
         {trip.screen === "generating" && (

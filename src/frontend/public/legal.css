@@ -194,6 +194,12 @@ code {
   padding: 0.08rem 0.3rem;
 }
 
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 footer {
   color: var(--muted);
   margin: 2rem auto 0;
